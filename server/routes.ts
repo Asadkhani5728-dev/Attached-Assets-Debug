@@ -1,16 +1,142 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { insertUserSchema, insertServiceSchema, insertBookingSchema, insertReviewSchema } from "@shared/schema";
 
-export async function registerRoutes(
-  httpServer: Server,
-  app: Express
-): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const data = insertUserSchema.parse(req.body);
+      const existing = await storage.getUserByEmail(data.email);
+      if (existing) return res.status(400).json({ message: "Email already registered" });
+      const user = await storage.createUser(data);
+      const { password: _, ...safe } = user;
+      res.json(safe);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { email, password } = req.body;
+      const user = await storage.getUserByEmail(email);
+      if (!user || user.password !== password) return res.status(401).json({ message: "Invalid email or password" });
+      const { password: _, ...safe } = user;
+      res.json(safe);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+
+  app.get("/api/users/:id", async (req, res) => {
+    const user = await storage.getUser(req.params.id);
+    if (!user) return res.status(404).json({ message: "User not found" });
+    const { password: _, ...safe } = user;
+    res.json(safe);
+  });
+
+  app.get("/api/services", async (req, res) => {
+    const { category, search, minPrice, maxPrice, minRating } = req.query;
+    const services = await storage.getServices({
+      category: category as string,
+      search: search as string,
+      minPrice: minPrice ? Number(minPrice) : undefined,
+      maxPrice: maxPrice ? Number(maxPrice) : undefined,
+      minRating: minRating ? Number(minRating) : undefined,
+    });
+    const enriched = await Promise.all(services.map(async (s) => {
+      const provider = await storage.getUser(s.providerId);
+      return { ...s, provider: provider ? { id: provider.id, fullName: provider.fullName, rating: provider.rating, verified: provider.verified, avatar: provider.avatar } : null };
+    }));
+    res.json(enriched);
+  });
+
+  app.get("/api/services/:id", async (req, res) => {
+    const service = await storage.getService(req.params.id);
+    if (!service) return res.status(404).json({ message: "Service not found" });
+    const provider = await storage.getUser(service.providerId);
+    const reviews = await storage.getReviewsByService(service.id);
+    res.json({ ...service, provider: provider ? { id: provider.id, fullName: provider.fullName, rating: provider.rating, reviewCount: provider.reviewCount, verified: provider.verified, bio: provider.bio, location: provider.location, avatar: provider.avatar } : null, reviews });
+  });
+
+  app.get("/api/providers/:id/services", async (req, res) => {
+    const services = await storage.getServicesByProvider(req.params.id);
+    res.json(services);
+  });
+
+  app.post("/api/services", async (req, res) => {
+    try {
+      const data = insertServiceSchema.parse(req.body);
+      const service = await storage.createService(data);
+      res.json(service);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+
+  app.patch("/api/services/:id", async (req, res) => {
+    const service = await storage.updateService(req.params.id, req.body);
+    if (!service) return res.status(404).json({ message: "Service not found" });
+    res.json(service);
+  });
+
+  app.delete("/api/services/:id", async (req, res) => {
+    await storage.deleteService(req.params.id);
+    res.json({ success: true });
+  });
+
+  app.get("/api/bookings", async (req, res) => {
+    const { userId, role } = req.query;
+    if (!userId || !role) return res.status(400).json({ message: "userId and role required" });
+    const bookings = await storage.getBookings(userId as string, role as string);
+    const enriched = await Promise.all(bookings.map(async (b) => {
+      const service = await storage.getService(b.serviceId);
+      const customer = await storage.getUser(b.customerId);
+      const provider = await storage.getUser(b.providerId);
+      return { ...b, service, customer: customer ? { id: customer.id, fullName: customer.fullName } : null, provider: provider ? { id: provider.id, fullName: provider.fullName } : null };
+    }));
+    res.json(enriched);
+  });
+
+  app.post("/api/bookings", async (req, res) => {
+    try {
+      const data = insertBookingSchema.parse(req.body);
+      const booking = await storage.createBooking(data);
+      res.json(booking);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+
+  app.patch("/api/bookings/:id/status", async (req, res) => {
+    const { status } = req.body;
+    const booking = await storage.updateBookingStatus(req.params.id, status);
+    if (!booking) return res.status(404).json({ message: "Booking not found" });
+    res.json(booking);
+  });
+
+  app.get("/api/reviews/service/:serviceId", async (req, res) => {
+    const reviews = await storage.getReviewsByService(req.params.serviceId);
+    res.json(reviews);
+  });
+
+  app.get("/api/reviews/provider/:providerId", async (req, res) => {
+    const reviews = await storage.getReviewsByProvider(req.params.providerId);
+    res.json(reviews);
+  });
+
+  app.post("/api/reviews", async (req, res) => {
+    try {
+      const data = insertReviewSchema.parse(req.body);
+      const review = await storage.createReview(data);
+      res.json(review);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+
+  app.get("/api/dashboard/stats", async (req, res) => {
+    const { userId, role } = req.query;
+    if (!userId || !role) return res.status(400).json({ message: "Required" });
+    const bookings = await storage.getBookings(userId as string, role as string);
+    const completed = bookings.filter(b => b.status === "completed");
+    const pending = bookings.filter(b => b.status === "pending");
+    const inProgress = bookings.filter(b => b.status === "in_progress");
+    const totalRevenue = completed.reduce((sum, b) => sum + b.totalPrice, 0);
+    res.json({ total: bookings.length, completed: completed.length, pending: pending.length, inProgress: inProgress.length, totalRevenue });
+  });
 
   return httpServer;
 }

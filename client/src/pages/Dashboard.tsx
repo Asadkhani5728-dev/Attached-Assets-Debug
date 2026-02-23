@@ -1,0 +1,323 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation, Link } from "wouter";
+import { Navigation } from "@/components/Navigation";
+import { useAuth } from "@/App";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { motion } from "framer-motion";
+import {
+  LayoutDashboard, Package, Calendar, Star, Settings, LogOut,
+  CheckCircle, Clock, AlertCircle, XCircle, Plus, DollarSign,
+  TrendingUp, Loader2, ArrowRight, Briefcase
+} from "lucide-react";
+
+const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: typeof CheckCircle }> = {
+  pending: { label: "Pending", color: "#F59E0B", bg: "#FFFBEB", icon: Clock },
+  accepted: { label: "Accepted", color: "#3B82F6", bg: "#EFF6FF", icon: CheckCircle },
+  in_progress: { label: "In Progress", color: "#8B5CF6", bg: "#F5F3FF", icon: TrendingUp },
+  completed: { label: "Completed", color: "#22C55E", bg: "#F0FDF4", icon: CheckCircle },
+  cancelled: { label: "Cancelled", color: "#EF4444", bg: "#FEF2F2", icon: XCircle },
+};
+
+function StatusBadge({ status }: { status: string }) {
+  const cfg = STATUS_CONFIG[status] || { label: status, color: "#6B7280", bg: "#F9FAFB", icon: AlertCircle };
+  const Icon = cfg.icon;
+  return (
+    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border-2 border-[#111827]" style={{ backgroundColor: cfg.bg, color: cfg.color }}>
+      <Icon className="w-3 h-3" />
+      {cfg.label}
+    </span>
+  );
+}
+
+export default function DashboardPage() {
+  const { user, logout } = useAuth();
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<"overview" | "bookings" | "services">("overview");
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-white" style={{ fontFamily: "Outfit, sans-serif" }}>
+        <Navigation />
+        <div className="pt-[72px] flex flex-col items-center justify-center min-h-[60vh] gap-4">
+          <div className="text-5xl">🔐</div>
+          <h2 className="font-display font-black text-2xl text-[#111827]">Sign in to continue</h2>
+          <Link href="/"><button className="px-6 py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm transition-all">Go home</button></Link>
+        </div>
+      </div>
+    );
+  }
+
+  const { data: stats } = useQuery({
+    queryKey: ["/api/dashboard/stats", user.id, user.role],
+    queryFn: async () => {
+      const res = await fetch(`/api/dashboard/stats?userId=${user.id}&role=${user.role}`);
+      return res.json();
+    },
+  });
+
+  const { data: bookings = [], isLoading: bookingsLoading } = useQuery({
+    queryKey: ["/api/bookings", user.id, user.role],
+    queryFn: async () => {
+      const res = await fetch(`/api/bookings?userId=${user.id}&role=${user.role}`);
+      return res.json();
+    },
+  });
+
+  const { data: myServices = [], isLoading: servicesLoading } = useQuery({
+    queryKey: ["/api/providers", user.id, "services"],
+    queryFn: async () => {
+      const res = await fetch(`/api/providers/${user.id}/services`);
+      return res.json();
+    },
+    enabled: user.role === "provider",
+  });
+
+  const updateStatus = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) => apiRequest("PATCH", `/api/bookings/${id}/status`, { status }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      toast({ title: "Booking updated!" });
+    },
+  });
+
+  const deleteService = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/services/${id}`, undefined),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/providers"] });
+      toast({ title: "Service deleted" });
+    },
+  });
+
+  const navItems = [
+    { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "bookings", label: "Bookings", icon: Calendar },
+    ...(user.role === "provider" ? [{ id: "services", label: "My Services", icon: Package }] : []),
+  ];
+
+  const statCards = [
+    { label: "Total bookings", value: stats?.total || 0, icon: Calendar, color: "#EAF7FF" },
+    { label: "Completed", value: stats?.completed || 0, icon: CheckCircle, color: "#F0FDF4" },
+    { label: "Pending", value: stats?.pending || 0, icon: Clock, color: "#FFFBEB" },
+    { label: user.role === "provider" ? "Total earned" : "Total spent", value: `$${(stats?.totalRevenue || 0).toFixed(0)}`, icon: DollarSign, color: "#FDF4FF" },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#F9FAFB]" style={{ fontFamily: "Outfit, sans-serif" }}>
+      <Navigation />
+
+      <div className="pt-[72px]">
+        <div className="bg-[#111827] border-b-2 border-[#111827] px-4 sm:px-6 lg:px-8 xl:px-12 py-8">
+          <div className="max-w-[1200px] mx-auto flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <div className="text-white/60 text-sm font-medium mb-1">Welcome back</div>
+              <h1 className="font-display font-black text-[clamp(20px,3vw,32px)] text-white" data-testid="text-dashboard-name">
+                {user.fullName}
+              </h1>
+              <div className="inline-flex items-center gap-1.5 mt-2 bg-[#FF6A00] rounded-full px-3 py-1 text-xs font-bold text-white capitalize">
+                <Briefcase className="w-3 h-3" />
+                {user.role}
+              </div>
+            </div>
+            <div className="flex gap-3">
+              {user.role === "provider" && (
+                <Link href="/services">
+                  <button className="px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#FF6A00] rounded-xl shadow-[0_3px_0_#cc5500] hover:shadow-[0_2px_0_#cc5500] hover:translate-y-[1px] transition-all flex items-center gap-2 text-sm">
+                    <Plus className="w-4 h-4" />
+                    Browse services
+                  </button>
+                </Link>
+              )}
+              <button onClick={logout} className="px-4 py-2.5 bg-white/10 text-white font-semibold border-2 border-white/20 rounded-xl hover:bg-white/20 transition-all flex items-center gap-2 text-sm">
+                <LogOut className="w-4 h-4" />
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-6">
+          <div className="max-w-[1200px] mx-auto">
+            {/* Tabs */}
+            <div className="flex gap-2 mb-6 border-b-2 border-[#E5E7EB] pb-1">
+              {navItems.map(item => (
+                <button
+                  key={item.id}
+                  data-testid={`tab-${item.id}`}
+                  onClick={() => setActiveTab(item.id as any)}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl font-bold text-sm transition-all border-2 border-b-0 ${activeTab === item.id ? "bg-white border-[#111827] text-[#111827] -mb-[2px]" : "border-transparent text-[#6B7280] hover:text-[#111827]"}`}
+                >
+                  <item.icon className="w-4 h-4" />
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Overview */}
+            {activeTab === "overview" && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  {statCards.map((stat, i) => (
+                    <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}>
+                      <div className="bg-white border-2 border-[#111827] rounded-[20px] p-5 shadow-skill">
+                        <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: stat.color }}>
+                          <stat.icon className="w-5 h-5 text-[#111827]" />
+                        </div>
+                        <div className="font-black text-[#111827] text-2xl" data-testid={`stat-${stat.label.toLowerCase().replace(" ", "-")}`}>{stat.value}</div>
+                        <div className="text-sm text-[#6B7280] font-medium mt-0.5">{stat.label}</div>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+
+                {/* Recent bookings */}
+                <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
+                  <div className="flex items-center justify-between mb-5">
+                    <h2 className="font-display font-black text-[#111827] text-lg">Recent bookings</h2>
+                    <button onClick={() => setActiveTab("bookings")} className="text-sm text-[#FF6A00] font-bold flex items-center gap-1">
+                      View all <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {bookingsLoading ? (
+                    <div className="flex justify-center py-8"><div className="w-8 h-8 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>
+                  ) : bookings.length === 0 ? (
+                    <div className="text-center py-8">
+                      <Calendar className="w-10 h-10 text-[#D1D5DB] mx-auto mb-2" />
+                      <p className="text-[#6B7280] font-medium">No bookings yet</p>
+                      <Link href="/services"><button className="mt-3 px-4 py-2 bg-[#FF6A00] text-white font-bold rounded-xl border-2 border-[#111827] shadow-skill-sm text-sm">Browse services</button></Link>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {bookings.slice(0, 4).map((b: any) => (
+                        <div key={b.id} className="flex items-center justify-between gap-4 p-4 bg-[#F9FAFB] border-2 border-[#E5E7EB] rounded-xl flex-wrap">
+                          <div>
+                            <div className="font-bold text-[#111827] text-sm">{b.service?.title || "Service"}</div>
+                            <div className="text-xs text-[#6B7280] mt-0.5">{b.scheduledDate} at {b.scheduledTime}</div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <div className="font-bold text-[#111827]">${b.totalPrice}</div>
+                            <StatusBadge status={b.status} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Bookings tab */}
+            {activeTab === "bookings" && (
+              <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
+                <h2 className="font-display font-black text-[#111827] text-xl mb-5">All bookings</h2>
+                {bookingsLoading ? (
+                  <div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>
+                ) : bookings.length === 0 ? (
+                  <div className="text-center py-12">
+                    <Calendar className="w-12 h-12 text-[#D1D5DB] mx-auto mb-3" />
+                    <h3 className="font-display font-black text-[#111827] text-xl mb-1">No bookings yet</h3>
+                    <p className="text-[#6B7280] mb-4">Find a service to get started</p>
+                    <Link href="/services"><button className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm">Browse services</button></Link>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {bookings.map((b: any) => (
+                      <div key={b.id} data-testid={`booking-${b.id}`} className="border-2 border-[#E5E7EB] rounded-2xl p-5">
+                        <div className="flex items-start justify-between gap-4 flex-wrap">
+                          <div className="flex-1">
+                            <div className="font-display font-black text-[#111827] text-lg">{b.service?.title || "Service"}</div>
+                            <div className="text-sm text-[#6B7280] mt-1">
+                              {user.role === "customer" ? `Provider: ${b.provider?.fullName}` : `Customer: ${b.customer?.fullName}`}
+                            </div>
+                            <div className="flex flex-wrap gap-3 mt-2 text-sm text-[#374151]">
+                              <span>📅 {b.scheduledDate} at {b.scheduledTime}</span>
+                              <span>📍 {b.address}</span>
+                              <span className="font-bold text-[#111827]">${b.totalPrice}</span>
+                            </div>
+                            {b.notes && <p className="text-sm text-[#6B7280] mt-2 italic">"{b.notes}"</p>}
+                          </div>
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <StatusBadge status={b.status} />
+                            {user.role === "provider" && b.status === "pending" && (
+                              <div className="flex gap-2">
+                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "accepted" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#22C55E] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">
+                                  Accept
+                                </button>
+                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "cancelled" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#EF4444] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">
+                                  Decline
+                                </button>
+                              </div>
+                            )}
+                            {user.role === "provider" && b.status === "accepted" && (
+                              <button onClick={() => updateStatus.mutate({ id: b.id, status: "completed" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#111827] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">
+                                Mark complete
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Services tab (provider only) */}
+            {activeTab === "services" && user.role === "provider" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display font-black text-[#111827] text-xl">My services</h2>
+                  <Link href="/services">
+                    <button className="flex items-center gap-2 px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all text-sm">
+                      <Plus className="w-4 h-4" />
+                      Browse more
+                    </button>
+                  </Link>
+                </div>
+
+                {servicesLoading ? (
+                  <div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>
+                ) : myServices.length === 0 ? (
+                  <div className="bg-white border-2 border-[#111827] rounded-[20px] p-12 text-center shadow-skill">
+                    <Package className="w-12 h-12 text-[#D1D5DB] mx-auto mb-3" />
+                    <h3 className="font-display font-black text-[#111827] text-xl mb-1">No services yet</h3>
+                    <p className="text-[#6B7280]">You haven't listed any services</p>
+                  </div>
+                ) : (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {myServices.map((s: any) => (
+                      <div key={s.id} data-testid={`my-service-${s.id}`} className="bg-white border-2 border-[#111827] rounded-[20px] overflow-hidden shadow-skill">
+                        <div className="aspect-[16/9] overflow-hidden">
+                          {s.image ? <img src={s.image} alt={s.title} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-[#F6F7C4] flex items-center justify-center text-4xl">🔧</div>}
+                        </div>
+                        <div className="p-4">
+                          <h3 className="font-display font-black text-[#111827]">{s.title}</h3>
+                          <div className="flex items-center justify-between mt-2">
+                            <span className="font-black text-[#FF6A00]">${s.price}/{s.priceUnit === "hour" ? "hr" : "job"}</span>
+                            <div className="flex items-center gap-1 text-sm text-[#6B7280]">
+                              <Star className="w-3.5 h-3.5 fill-[#FF6A00] text-[#FF6A00]" />
+                              {s.rating?.toFixed(1) || "New"}
+                            </div>
+                          </div>
+                          <div className="mt-3 flex gap-2">
+                            <Link href={`/services/${s.id}`} className="flex-1">
+                              <button className="w-full py-1.5 border-2 border-[#111827] rounded-lg text-xs font-bold text-[#111827] hover:bg-[#F6F7C4] transition-colors">View</button>
+                            </Link>
+                            <button onClick={() => deleteService.mutate(s.id)} className="py-1.5 px-3 border-2 border-[#EF4444] rounded-lg text-xs font-bold text-[#EF4444] hover:bg-[#FEF2F2] transition-colors">Delete</button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
