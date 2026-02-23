@@ -2,9 +2,108 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertUserSchema, insertServiceSchema, insertBookingSchema, insertReviewSchema } from "@shared/schema";
+import { sendVerificationEmail } from "./gmail";
+
+// ─── In-memory verification code store ────────────────────────────────────────
+// Maps email → { code, name, role, password, username, expiresAt }
+interface PendingVerification {
+  code: string;
+  name: string;
+  role: "customer" | "provider";
+  password: string;
+  username: string;
+  expiresAt: number;
+}
+const pendingVerifications = new Map<string, PendingVerification>();
+
+function generateCode(): string {
+  return Math.floor(100000 + Math.random() * 900000).toString();
+}
+
+function cleanExpired() {
+  const now = Date.now();
+  for (const [email, v] of pendingVerifications.entries()) {
+    if (v.expiresAt < now) pendingVerifications.delete(email);
+  }
+}
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
 
+  // ─── Auth ──────────────────────────────────────────────────────────────────
+
+  // Step 1: Request a verification code (send email)
+  app.post("/api/auth/send-verification", async (req, res) => {
+    try {
+      cleanExpired();
+      const { email, fullName, role, password } = req.body;
+
+      if (!email || !fullName || !password || !role) {
+        return res.status(400).json({ message: "All fields are required." });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ message: "Password must be at least 6 characters." });
+      }
+
+      const existing = await storage.getUserByEmail(email);
+      if (existing) return res.status(400).json({ message: "An account with this email already exists.", code: "EMAIL_EXISTS" });
+
+      const code = generateCode();
+      const username = email.split("@")[0].replace(/[^a-z0-9]/gi, "_").toLowerCase();
+
+      pendingVerifications.set(email.toLowerCase(), {
+        code,
+        name: fullName,
+        role,
+        password,
+        username,
+        expiresAt: Date.now() + 10 * 60 * 1000, // 10 min
+      });
+
+      await sendVerificationEmail(email, fullName, code);
+      res.json({ message: "Verification code sent. Please check your inbox." });
+    } catch (e: any) {
+      console.error("Send verification error:", e);
+      res.status(500).json({ message: "Failed to send verification email. " + (e.message || "") });
+    }
+  });
+
+  // Step 2: Verify code and create account
+  app.post("/api/auth/verify-email", async (req, res) => {
+    try {
+      const { email, code } = req.body;
+      if (!email || !code) return res.status(400).json({ message: "Email and code are required." });
+
+      const pending = pendingVerifications.get(email.toLowerCase());
+      if (!pending) return res.status(400).json({ message: "No verification pending for this email. Please request a new code.", code: "NO_PENDING" });
+      if (Date.now() > pending.expiresAt) {
+        pendingVerifications.delete(email.toLowerCase());
+        return res.status(400).json({ message: "Verification code has expired. Please request a new one.", code: "EXPIRED" });
+      }
+      if (code.trim() !== pending.code) {
+        return res.status(400).json({ message: "Incorrect code. Please try again.", code: "WRONG_CODE" });
+      }
+
+      // Code is correct — create the user
+      pendingVerifications.delete(email.toLowerCase());
+
+      const data = insertUserSchema.parse({
+        fullName: pending.name,
+        email: email.toLowerCase(),
+        username: pending.username,
+        password: pending.password,
+        role: pending.role,
+      });
+
+      const user = await storage.createUser(data);
+      const { password: _, ...safe } = user;
+      res.json(safe);
+    } catch (e: any) {
+      console.error("Verify email error:", e);
+      res.status(400).json({ message: e.message });
+    }
+  });
+
+  // Legacy direct register (kept for internal/test use)
   app.post("/api/auth/register", async (req, res) => {
     try {
       const data = insertUserSchema.parse(req.body);
@@ -33,6 +132,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const { password: _, ...safe } = user;
     res.json(safe);
   });
+
+  // ─── Services ─────────────────────────────────────────────────────────────
 
   app.get("/api/services", async (req, res) => {
     const { category, search, minPrice, maxPrice, minRating } = req.query;
@@ -82,6 +183,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json({ success: true });
   });
 
+  // ─── Bookings ─────────────────────────────────────────────────────────────
+
   app.get("/api/bookings", async (req, res) => {
     const { userId, role } = req.query;
     if (!userId || !role) return res.status(400).json({ message: "userId and role required" });
@@ -110,6 +213,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(booking);
   });
 
+  // ─── Reviews ──────────────────────────────────────────────────────────────
+
   app.get("/api/reviews/service/:serviceId", async (req, res) => {
     const reviews = await storage.getReviewsByService(req.params.serviceId);
     res.json(reviews);
@@ -127,6 +232,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       res.json(review);
     } catch (e: any) { res.status(400).json({ message: e.message }); }
   });
+
+  // ─── Dashboard ────────────────────────────────────────────────────────────
 
   app.get("/api/dashboard/stats", async (req, res) => {
     const { userId, role } = req.query;
