@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation, Link } from "wouter";
 import { Navigation } from "@/components/Navigation";
 import { useAuth } from "@/App";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
-  LayoutDashboard, Package, Calendar, Star, Settings, LogOut,
+  LayoutDashboard, Package, Calendar, LogOut,
   CheckCircle, Clock, AlertCircle, XCircle, Plus, DollarSign,
-  TrendingUp, Loader2, ArrowRight, Briefcase
+  TrendingUp, Loader2, ArrowRight, Briefcase, X, Star, Image
 } from "lucide-react";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: typeof CheckCircle }> = {
@@ -19,6 +19,15 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
   completed: { label: "Completed", color: "#22C55E", bg: "#F0FDF4", icon: CheckCircle },
   cancelled: { label: "Cancelled", color: "#EF4444", bg: "#FEF2F2", icon: XCircle },
 };
+
+const CATEGORIES = [
+  { id: "cleaning", label: "Cleaning", emoji: "🧹" },
+  { id: "electrical", label: "Electrical", emoji: "⚡" },
+  { id: "plumbing", label: "Plumbing", emoji: "🔧" },
+  { id: "moving", label: "Moving", emoji: "📦" },
+  { id: "assembly", label: "Assembly", emoji: "🪑" },
+  { id: "tv-mounting", label: "TV Mounting", emoji: "📺" },
+];
 
 function StatusBadge({ status }: { status: string }) {
   const cfg = STATUS_CONFIG[status] || { label: status, color: "#6B7280", bg: "#F9FAFB", icon: AlertCircle };
@@ -31,11 +40,15 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+const EMPTY_SERVICE_FORM = { title: "", category: "cleaning", description: "", price: "", priceUnit: "fixed" as "fixed" | "hour", location: "", imageUrl: "", tags: "" };
+
 export default function DashboardPage() {
   const { user, logout } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<"overview" | "bookings" | "services">("overview");
+  const [showAddService, setShowAddService] = useState(false);
+  const [serviceForm, setServiceForm] = useState(EMPTY_SERVICE_FORM);
 
   if (!user) {
     return (
@@ -82,15 +95,46 @@ export default function DashboardPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
       toast({ title: "Booking updated!" });
     },
+    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
   const deleteService = useMutation({
     mutationFn: (id: string) => apiRequest("DELETE", `/api/services/${id}`, undefined),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/providers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/providers", user.id, "services"] });
       toast({ title: "Service deleted" });
     },
+    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
+
+  const createService = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", "/api/services", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/providers", user.id, "services"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/services"] });
+      setShowAddService(false);
+      setServiceForm(EMPTY_SERVICE_FORM);
+      toast({ title: "Service listed! 🎉", description: "Your new service is now live on SkillServ." });
+    },
+    onError: (e: any) => toast({ title: "Failed to create service", description: e.message, variant: "destructive" }),
+  });
+
+  const handleCreateService = (e: FormEvent) => {
+    e.preventDefault();
+    const tagList = serviceForm.tags ? serviceForm.tags.split(",").map(t => t.trim()).filter(Boolean) : [];
+    createService.mutate({
+      providerId: user.id,
+      title: serviceForm.title,
+      category: serviceForm.category,
+      description: serviceForm.description,
+      price: Number(serviceForm.price),
+      priceUnit: serviceForm.priceUnit,
+      location: serviceForm.location || "Austin, TX",
+      image: serviceForm.imageUrl || null,
+      tags: tagList,
+      available: true,
+    });
+  };
 
   const navItems = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -124,12 +168,10 @@ export default function DashboardPage() {
             </div>
             <div className="flex gap-3">
               {user.role === "provider" && (
-                <Link href="/services">
-                  <button className="px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#FF6A00] rounded-xl shadow-[0_3px_0_#cc5500] hover:shadow-[0_2px_0_#cc5500] hover:translate-y-[1px] transition-all flex items-center gap-2 text-sm">
-                    <Plus className="w-4 h-4" />
-                    Browse services
-                  </button>
-                </Link>
+                <button onClick={() => { setActiveTab("services"); setShowAddService(true); }} className="px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#FF6A00] rounded-xl shadow-[0_3px_0_#cc5500] hover:shadow-[0_2px_0_#cc5500] hover:translate-y-[1px] transition-all flex items-center gap-2 text-sm">
+                  <Plus className="w-4 h-4" />
+                  Add service
+                </button>
               )}
               <button onClick={logout} className="px-4 py-2.5 bg-white/10 text-white font-semibold border-2 border-white/20 rounded-xl hover:bg-white/20 transition-all flex items-center gap-2 text-sm">
                 <LogOut className="w-4 h-4" />
@@ -141,13 +183,12 @@ export default function DashboardPage() {
 
         <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-6">
           <div className="max-w-[1200px] mx-auto">
-            {/* Tabs */}
             <div className="flex gap-2 mb-6 border-b-2 border-[#E5E7EB] pb-1">
               {navItems.map(item => (
                 <button
                   key={item.id}
                   data-testid={`tab-${item.id}`}
-                  onClick={() => setActiveTab(item.id as any)}
+                  onClick={() => { setActiveTab(item.id as any); setShowAddService(false); }}
                   className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl font-bold text-sm transition-all border-2 border-b-0 ${activeTab === item.id ? "bg-white border-[#111827] text-[#111827] -mb-[2px]" : "border-transparent text-[#6B7280] hover:text-[#111827]"}`}
                 >
                   <item.icon className="w-4 h-4" />
@@ -166,14 +207,13 @@ export default function DashboardPage() {
                         <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: stat.color }}>
                           <stat.icon className="w-5 h-5 text-[#111827]" />
                         </div>
-                        <div className="font-black text-[#111827] text-2xl" data-testid={`stat-${stat.label.toLowerCase().replace(" ", "-")}`}>{stat.value}</div>
+                        <div className="font-black text-[#111827] text-2xl" data-testid={`stat-${stat.label.toLowerCase().replace(/ /g, "-")}`}>{stat.value}</div>
                         <div className="text-sm text-[#6B7280] font-medium mt-0.5">{stat.label}</div>
                       </div>
                     </motion.div>
                   ))}
                 </div>
 
-                {/* Recent bookings */}
                 <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
                   <div className="flex items-center justify-between mb-5">
                     <h2 className="font-display font-black text-[#111827] text-lg">Recent bookings</h2>
@@ -187,7 +227,9 @@ export default function DashboardPage() {
                     <div className="text-center py-8">
                       <Calendar className="w-10 h-10 text-[#D1D5DB] mx-auto mb-2" />
                       <p className="text-[#6B7280] font-medium">No bookings yet</p>
-                      <Link href="/services"><button className="mt-3 px-4 py-2 bg-[#FF6A00] text-white font-bold rounded-xl border-2 border-[#111827] shadow-skill-sm text-sm">Browse services</button></Link>
+                      {user.role === "customer" && (
+                        <Link href="/services"><button className="mt-3 px-4 py-2 bg-[#FF6A00] text-white font-bold rounded-xl border-2 border-[#111827] shadow-skill-sm text-sm">Browse services</button></Link>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -195,7 +237,9 @@ export default function DashboardPage() {
                         <div key={b.id} className="flex items-center justify-between gap-4 p-4 bg-[#F9FAFB] border-2 border-[#E5E7EB] rounded-xl flex-wrap">
                           <div>
                             <div className="font-bold text-[#111827] text-sm">{b.service?.title || "Service"}</div>
-                            <div className="text-xs text-[#6B7280] mt-0.5">{b.scheduledDate} at {b.scheduledTime}</div>
+                            <div className="text-xs text-[#6B7280] mt-0.5">
+                              {user.role === "customer" ? `with ${b.provider?.fullName || "Provider"}` : `by ${b.customer?.fullName || "Customer"}`} · {b.scheduledDate}
+                            </div>
                           </div>
                           <div className="flex items-center gap-3">
                             <div className="font-bold text-[#111827]">${b.totalPrice}</div>
@@ -206,6 +250,21 @@ export default function DashboardPage() {
                     </div>
                   )}
                 </div>
+
+                {user.role === "provider" && (
+                  <div className="bg-[#F6F7C4] border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="font-display font-black text-[#111827] text-lg">Grow your business</h3>
+                        <p className="text-[#6B7280] text-sm mt-1">Add more services to attract more customers</p>
+                      </div>
+                      <button onClick={() => { setActiveTab("services"); setShowAddService(true); }} className="px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all flex items-center gap-2 text-sm">
+                        <Plus className="w-4 h-4" />
+                        Add service
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -219,8 +278,8 @@ export default function DashboardPage() {
                   <div className="text-center py-12">
                     <Calendar className="w-12 h-12 text-[#D1D5DB] mx-auto mb-3" />
                     <h3 className="font-display font-black text-[#111827] text-xl mb-1">No bookings yet</h3>
-                    <p className="text-[#6B7280] mb-4">Find a service to get started</p>
-                    <Link href="/services"><button className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm">Browse services</button></Link>
+                    <p className="text-[#6B7280] mb-4">{user.role === "customer" ? "Find a service to get started" : "You'll see customer bookings here"}</p>
+                    {user.role === "customer" && <Link href="/services"><button className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm">Browse services</button></Link>}
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -230,11 +289,11 @@ export default function DashboardPage() {
                           <div className="flex-1">
                             <div className="font-display font-black text-[#111827] text-lg">{b.service?.title || "Service"}</div>
                             <div className="text-sm text-[#6B7280] mt-1">
-                              {user.role === "customer" ? `Provider: ${b.provider?.fullName}` : `Customer: ${b.customer?.fullName}`}
+                              {user.role === "customer" ? `Provider: ${b.provider?.fullName || "—"}` : `Customer: ${b.customer?.fullName || "—"}`}
                             </div>
                             <div className="flex flex-wrap gap-3 mt-2 text-sm text-[#374151]">
                               <span>📅 {b.scheduledDate} at {b.scheduledTime}</span>
-                              <span>📍 {b.address}</span>
+                              {b.address && <span>📍 {b.address}</span>}
                               <span className="font-bold text-[#111827]">${b.totalPrice}</span>
                             </div>
                             {b.notes && <p className="text-sm text-[#6B7280] mt-2 italic">"{b.notes}"</p>}
@@ -243,18 +302,12 @@ export default function DashboardPage() {
                             <StatusBadge status={b.status} />
                             {user.role === "provider" && b.status === "pending" && (
                               <div className="flex gap-2">
-                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "accepted" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#22C55E] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">
-                                  Accept
-                                </button>
-                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "cancelled" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#EF4444] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">
-                                  Decline
-                                </button>
+                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "accepted" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#22C55E] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">Accept</button>
+                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "cancelled" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#EF4444] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">Decline</button>
                               </div>
                             )}
                             {user.role === "provider" && b.status === "accepted" && (
-                              <button onClick={() => updateStatus.mutate({ id: b.id, status: "completed" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#111827] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">
-                                Mark complete
-                              </button>
+                              <button onClick={() => updateStatus.mutate({ id: b.id, status: "completed" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#111827] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">Mark complete</button>
                             )}
                           </div>
                         </div>
@@ -270,43 +323,195 @@ export default function DashboardPage() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="font-display font-black text-[#111827] text-xl">My services</h2>
-                  <Link href="/services">
-                    <button className="flex items-center gap-2 px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all text-sm">
-                      <Plus className="w-4 h-4" />
-                      Browse more
-                    </button>
-                  </Link>
+                  <button onClick={() => setShowAddService(s => !s)} data-testid="button-add-service" className="flex items-center gap-2 px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all text-sm">
+                    {showAddService ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                    {showAddService ? "Cancel" : "Add service"}
+                  </button>
                 </div>
+
+                <AnimatePresence>
+                  {showAddService && (
+                    <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
+                      <form onSubmit={handleCreateService} className="bg-[#F6F7C4] border-2 border-[#111827] rounded-[20px] p-6 shadow-skill space-y-4">
+                        <h3 className="font-display font-black text-[#111827] text-lg">List a new service</h3>
+
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Service title *</label>
+                            <input
+                              data-testid="input-service-title"
+                              type="text"
+                              required
+                              value={serviceForm.title}
+                              onChange={e => setServiceForm(f => ({ ...f, title: e.target.value }))}
+                              placeholder="e.g. Deep House Cleaning"
+                              className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Category *</label>
+                            <select
+                              data-testid="select-service-category"
+                              required
+                              value={serviceForm.category}
+                              onChange={e => setServiceForm(f => ({ ...f, category: e.target.value }))}
+                              className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white"
+                            >
+                              {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.emoji} {c.label}</option>)}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-semibold text-[#111827] mb-1.5">Description *</label>
+                          <textarea
+                            data-testid="textarea-service-description"
+                            required
+                            value={serviceForm.description}
+                            onChange={e => setServiceForm(f => ({ ...f, description: e.target.value }))}
+                            rows={3}
+                            placeholder="Describe what's included in your service..."
+                            className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] resize-none bg-white"
+                          />
+                        </div>
+
+                        <div className="grid sm:grid-cols-3 gap-4">
+                          <div>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Price ($) *</label>
+                            <input
+                              data-testid="input-service-price"
+                              type="number"
+                              required
+                              min="1"
+                              value={serviceForm.price}
+                              onChange={e => setServiceForm(f => ({ ...f, price: e.target.value }))}
+                              placeholder="80"
+                              className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Price type</label>
+                            <select
+                              data-testid="select-service-price-unit"
+                              value={serviceForm.priceUnit}
+                              onChange={e => setServiceForm(f => ({ ...f, priceUnit: e.target.value as "fixed" | "hour" }))}
+                              className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white"
+                            >
+                              <option value="fixed">Fixed price</option>
+                              <option value="hour">Per hour</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Location</label>
+                            <input
+                              data-testid="input-service-location"
+                              type="text"
+                              value={serviceForm.location}
+                              onChange={e => setServiceForm(f => ({ ...f, location: e.target.value }))}
+                              placeholder="Austin, TX"
+                              className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">
+                              <Image className="w-3.5 h-3.5 inline mr-1" />
+                              Image URL (optional)
+                            </label>
+                            <input
+                              data-testid="input-service-image"
+                              type="url"
+                              value={serviceForm.imageUrl}
+                              onChange={e => setServiceForm(f => ({ ...f, imageUrl: e.target.value }))}
+                              placeholder="https://example.com/photo.jpg"
+                              className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Tags (comma separated)</label>
+                            <input
+                              data-testid="input-service-tags"
+                              type="text"
+                              value={serviceForm.tags}
+                              onChange={e => setServiceForm(f => ({ ...f, tags: e.target.value }))}
+                              placeholder="insured, licensed, 5+ years"
+                              className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex gap-3 pt-2">
+                          <button
+                            type="submit"
+                            data-testid="button-submit-service"
+                            disabled={createService.isPending}
+                            className="px-6 py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center gap-2"
+                          >
+                            {createService.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                            List this service
+                          </button>
+                          <button type="button" onClick={() => { setShowAddService(false); setServiceForm(EMPTY_SERVICE_FORM); }} className="px-6 py-3 border-2 border-[#111827] rounded-xl font-semibold text-[#111827] shadow-skill-sm">
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 {servicesLoading ? (
                   <div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>
-                ) : myServices.length === 0 ? (
+                ) : myServices.length === 0 && !showAddService ? (
                   <div className="bg-white border-2 border-[#111827] rounded-[20px] p-12 text-center shadow-skill">
                     <Package className="w-12 h-12 text-[#D1D5DB] mx-auto mb-3" />
                     <h3 className="font-display font-black text-[#111827] text-xl mb-1">No services yet</h3>
-                    <p className="text-[#6B7280]">You haven't listed any services</p>
+                    <p className="text-[#6B7280] mb-4">Start listing your skills to earn money on SkillServ</p>
+                    <button onClick={() => setShowAddService(true)} className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all flex items-center gap-2 mx-auto">
+                      <Plus className="w-4 h-4" />
+                      Add your first service
+                    </button>
                   </div>
                 ) : (
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {myServices.map((s: any) => (
                       <div key={s.id} data-testid={`my-service-${s.id}`} className="bg-white border-2 border-[#111827] rounded-[20px] overflow-hidden shadow-skill">
                         <div className="aspect-[16/9] overflow-hidden">
-                          {s.image ? <img src={s.image} alt={s.title} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-[#F6F7C4] flex items-center justify-center text-4xl">🔧</div>}
+                          {s.image ? (
+                            <img src={s.image} alt={s.title} className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full bg-[#F6F7C4] flex items-center justify-center text-4xl">
+                              {CATEGORIES.find(c => c.id === s.category)?.emoji || "🔧"}
+                            </div>
+                          )}
                         </div>
                         <div className="p-4">
-                          <h3 className="font-display font-black text-[#111827]">{s.title}</h3>
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-display font-black text-[#111827] leading-tight">{s.title}</h3>
+                            <div className={`flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full border ${s.available ? "bg-[#F0FDF4] border-[#22C55E] text-[#22C55E]" : "bg-[#FEF2F2] border-[#EF4444] text-[#EF4444]"}`}>
+                              {s.available ? "Live" : "Paused"}
+                            </div>
+                          </div>
                           <div className="flex items-center justify-between mt-2">
                             <span className="font-black text-[#FF6A00]">${s.price}/{s.priceUnit === "hour" ? "hr" : "job"}</span>
                             <div className="flex items-center gap-1 text-sm text-[#6B7280]">
                               <Star className="w-3.5 h-3.5 fill-[#FF6A00] text-[#FF6A00]" />
-                              {s.rating?.toFixed(1) || "New"}
+                              {s.rating && s.rating > 0 ? s.rating.toFixed(1) : "New"}
+                              {s.reviewCount > 0 && <span className="text-xs">({s.reviewCount})</span>}
                             </div>
                           </div>
                           <div className="mt-3 flex gap-2">
                             <Link href={`/services/${s.id}`} className="flex-1">
-                              <button className="w-full py-1.5 border-2 border-[#111827] rounded-lg text-xs font-bold text-[#111827] hover:bg-[#F6F7C4] transition-colors">View</button>
+                              <button className="w-full py-1.5 border-2 border-[#111827] rounded-lg text-xs font-bold text-[#111827] hover:bg-[#F6F7C4] transition-colors">View listing</button>
                             </Link>
-                            <button onClick={() => deleteService.mutate(s.id)} className="py-1.5 px-3 border-2 border-[#EF4444] rounded-lg text-xs font-bold text-[#EF4444] hover:bg-[#FEF2F2] transition-colors">Delete</button>
+                            <button
+                              onClick={() => { if (confirm("Delete this service?")) deleteService.mutate(s.id); }}
+                              disabled={deleteService.isPending}
+                              className="py-1.5 px-3 border-2 border-[#EF4444] rounded-lg text-xs font-bold text-[#EF4444] hover:bg-[#FEF2F2] transition-colors disabled:opacity-60"
+                            >
+                              Delete
+                            </button>
                           </div>
                         </div>
                       </div>

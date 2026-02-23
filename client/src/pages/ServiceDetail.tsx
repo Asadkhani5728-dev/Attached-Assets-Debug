@@ -64,11 +64,14 @@ export default function ServiceDetailPage() {
   const bookingMutation = useMutation({
     mutationFn: (data: any) => apiRequest("POST", "/api/bookings", data),
     onSuccess: () => {
-      toast({ title: "Booking confirmed!", description: "Your booking has been submitted. The provider will confirm soon." });
+      toast({ title: "Booking confirmed! 🎉", description: "Your booking has been submitted. The provider will confirm soon." });
       setShowBooking(false);
       setBookingForm({ date: "", time: "", address: "", notes: "" });
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      setTimeout(() => navigate("/dashboard"), 1800);
     },
-    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: "Booking failed", description: e.message, variant: "destructive" }),
   });
 
   const reviewMutation = useMutation({
@@ -258,7 +261,7 @@ export default function ServiceDetailPage() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="font-display font-black text-[#111827] text-xl">Reviews ({service.reviews.length})</h2>
-                  {user && (
+                  {user && user.role === "customer" && user.id !== service.providerId && (
                     <button onClick={() => setShowReview(s => !s)} data-testid="button-write-review" className="px-4 py-2 border-2 border-[#111827] rounded-xl font-semibold text-sm text-[#111827] bg-white shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all">
                       Write a review
                     </button>
@@ -337,13 +340,19 @@ export default function ServiceDetailPage() {
                   </div>
                 </div>
 
-                <button
-                  data-testid="button-book-now"
-                  onClick={() => { if (!user) { setAuthOpen(true); } else { setShowBooking(s => !s); } }}
-                  className="w-full py-3.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill hover:shadow-skill-hover hover:translate-y-[2px] active:shadow-none transition-all text-lg"
-                >
-                  {showBooking ? "Cancel booking" : "Book this service"}
-                </button>
+                {user?.id === service.providerId ? (
+                  <div className="w-full py-3 bg-[#F6F7C4] border-2 border-[#111827] rounded-xl text-center text-sm font-semibold text-[#6B7280]">
+                    This is your service listing
+                  </div>
+                ) : (
+                  <button
+                    data-testid="button-book-now"
+                    onClick={() => { if (!user) { setAuthOpen(true); } else { setShowBooking(s => !s); } }}
+                    className="w-full py-3.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill hover:shadow-skill-hover hover:translate-y-[2px] active:shadow-none transition-all text-lg"
+                  >
+                    {showBooking ? "Cancel booking" : "Book this service"}
+                  </button>
+                )}
 
                 {showBooking && (
                   <form onSubmit={handleBook} className="mt-5 space-y-4">

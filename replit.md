@@ -5,7 +5,7 @@ A full-stack home services marketplace connecting customers with verified local 
 ## Architecture
 
 **Frontend**: React + TypeScript + Vite + Wouter (routing) + TanStack Query + Framer Motion
-**Backend**: Express.js with TypeScript + in-memory storage
+**Backend**: Express.js with TypeScript + Supabase (production PostgreSQL)
 **Styling**: Tailwind CSS with custom SkillServ brand tokens (shadcn/ui components)
 
 ## Design System
@@ -28,38 +28,51 @@ SkillServ uses a distinctive bold, flat design with:
 
 ## Key Features
 
-- Auth system (login/signup) with role selection (customer/provider)
-- Service browsing with multi-filter search
-- Booking system (create + status management for providers)
-- Review & rating system
-- Provider profiles
-- Dashboard with booking stats
-- Seed data with 4 providers, 8 services, 6 bookings, 6 reviews
+- **Role-based auth**: Customers and providers with separate dashboards
+- **Service browsing**: Filter by category, price, search text, rating
+- **Booking system**: Customers book services, providers accept/complete/cancel
+- **Reviews**: Customers can review services after booking
+- **Provider dashboard**: Service creation form, booking management
+- **Post-booking redirect**: After booking, customers are sent to dashboard
 
-## API Routes
+## Supabase Schema Notes (important workarounds)
 
-```
-POST /api/auth/register   - Register user
-POST /api/auth/login      - Login
-GET  /api/users/:id       - Get user profile
-GET  /api/services        - List services (with filters)
-GET  /api/services/:id    - Get service detail
-GET  /api/providers/:id/services - Provider's services
-POST /api/services        - Create service
-PATCH /api/services/:id   - Update service
-DELETE /api/services/:id  - Delete service
-GET  /api/bookings        - List bookings (by userId + role)
-POST /api/bookings        - Create booking
-PATCH /api/bookings/:id/status - Update booking status
-GET  /api/reviews/service/:id  - Service reviews
-GET  /api/reviews/provider/:id - Provider reviews
-POST /api/reviews         - Create review
-GET  /api/dashboard/stats - Dashboard statistics
-```
+The Supabase DB schema differs from the app data model in several places:
 
-## User Preferences
+1. **Categories**: No `category_id` UUID FK. Category stored as `"cat:<category>"` in the `services.tags` text array.
+2. **Authentication**: No Supabase Auth. Users are stored in a custom `profiles` table. Password is stored as `"username:::password"` in `display_name`.
+3. **Reviews**: Must reference a real `bookings.id` (FK constraint). When a user reviews without a direct booking, a placeholder "completed" booking is auto-created.
+4. **Bookings table columns** (actual Supabase names, differ from shared schema):
+   - `scheduled_start` (timestamp) instead of `scheduled_date` + `scheduled_time`
+   - `price` instead of `total_price`
+   - `currency` (extra field)
+   - `metadata` (JSON) contains: `{ scheduledDate, scheduledTime, notes }`
+5. **Service rating/reviewCount**: The `services` table has no `rating` or `review_count` columns. Ratings are computed live from `reviews` table on the service detail page.
+6. **Review metadata**: Title field encodes: `"ss:<serviceId>|<customerName>|<helpfulCount>"`
 
-- Prefer bold, flat design with orange brand colors
-- Use framer-motion for animations
-- 3D shadow button/card effects
-- Outfit font for headings
+## Seeded Accounts (password: "hashed")
+
+| Email | Role | ID |
+|-------|------|----|
+| marcus@skillserv.com | provider | `11111111-0000-0000-0000-000000000001` |
+| sarah@skillserv.com | provider | `11111111-0000-0000-0000-000000000002` |
+| mike@skillserv.com | provider | `11111111-0000-0000-0000-000000000003` |
+| lisa@skillserv.com | provider | `11111111-0000-0000-0000-000000000004` |
+| alex@example.com | customer | `22222222-0000-0000-0000-000000000001` |
+
+## Key Files
+
+- `server/supabase-storage.ts` — All database operations with Supabase
+- `server/supabase.ts` — Supabase client initialization
+- `server/routes.ts` — API route definitions
+- `client/src/components/AuthModal.tsx` — Login/register modal with differentiated errors
+- `client/src/components/Navigation.tsx` — Top navigation with auth state
+- `client/src/pages/Dashboard.tsx` — Customer/provider dashboard with service creation
+- `client/src/pages/ServiceDetail.tsx` — Service page with booking form and reviews
+- `client/src/lib/auth.ts` — Authentication utilities
+- `shared/schema.ts` — Database models and Zod schemas
+
+## Environment Variables
+
+- `SUPABASE_SERVICE_ROLE_KEY` — Supabase service role key (in Replit secrets)
+- `SESSION_SECRET` — Session secret (in Replit secrets)

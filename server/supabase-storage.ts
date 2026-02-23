@@ -237,6 +237,7 @@ export class SupabaseStorage implements IStorage {
       tags: [`cat:${data.category}`, ...(data.tags ?? [])],
       active: data.available ?? true,
       location_type: data.location ?? "Austin, TX",
+      ...(data.image ? { image_url: data.image } : {}),
     };
     const { data: created, error } = await supabase.from("services").insert(row).select().single();
     if (error) throw error;
@@ -247,28 +248,38 @@ export class SupabaseStorage implements IStorage {
     const row: any = {};
     if (updates.title !== undefined) row.title = updates.title;
     if (updates.description !== undefined) row.description = updates.description;
-    if (updates.category !== undefined) row.category = updates.category;
     if (updates.price !== undefined) row.base_price = updates.price;
     if (updates.priceUnit !== undefined) row.price_unit = updates.priceUnit;
     if (updates.image !== undefined) row.image_url = updates.image;
     if (updates.location !== undefined) row.location_type = updates.location;
-    // Note: services table does not have rating/review_count columns — stored in profiles
     if (updates.available !== undefined) row.active = updates.available;
-    if (updates.tags !== undefined) row.tags = updates.tags;
+    // Note: Supabase services table does not have rating/review_count columns — skip these
+    if (updates.tags !== undefined) {
+      // Preserve the cat: prefix tag when updating other tags
+      const { data: current } = await supabase.from("services").select("tags").eq("id", id).maybeSingle();
+      const catTag = (current?.tags ?? []).find((t: string) => t.startsWith("cat:"));
+      row.tags = catTag ? [catTag, ...updates.tags] : updates.tags;
+    }
+    if (updates.category !== undefined) {
+      const { data: current } = await supabase.from("services").select("tags").eq("id", id).maybeSingle();
+      const otherTags = (current?.tags ?? []).filter((t: string) => !t.startsWith("cat:"));
+      row.tags = [`cat:${updates.category}`, ...otherTags];
+    }
 
+    if (Object.keys(row).length === 0) return this.getService(id);
     const { data, error } = await supabase.from("services").update(row).eq("id", id).select().maybeSingle();
     if (error) throw error;
     return data ? mapService(data) : undefined;
   }
 
   async deleteService(id: string): Promise<void> {
-    const { error } = await supabase.from("services").update({ active: false, deleted: true }).eq("id", id);
+    const { error } = await supabase.from("services").update({ active: false }).eq("id", id);
     if (error) throw error;
   }
 
   async getBookings(userId: string, role: string): Promise<Booking[]> {
     const column = role === "provider" ? "provider_id" : "customer_id";
-    const { data, error } = await supabase.from("bookings").select("*").eq(column, userId).is("deleted", false);
+    const { data, error } = await supabase.from("bookings").select("*").eq(column, userId).neq("status", "deleted");
     if (error) {
       const { data: d2, error: e2 } = await supabase.from("bookings").select("*").eq(column, userId);
       if (e2) throw e2;
@@ -325,13 +336,36 @@ export class SupabaseStorage implements IStorage {
   }
 
   async createReview(data: InsertReview): Promise<Review> {
-    // Encode serviceId, customerName, and helpful count into the title field
-    // Format: "ss:<serviceId>|<customerName>|<helpful>"
     const encodedTitle = `ss:${data.serviceId}|${data.customerName}|0`;
+
+    // Ensure we have a real booking UUID — create a placeholder if needed
+    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.bookingId ?? "");
+    let bookingId = isUUID ? data.bookingId : null;
+
+    if (!bookingId) {
+      // Create a placeholder completed booking so the FK constraint is satisfied.
+      // Uses the actual Supabase column names (differs from shared schema mapping).
+      const now = new Date();
+      const placeholderBooking: any = {
+        id: randomUUID(),
+        service_id: data.serviceId,
+        customer_id: data.customerId,
+        provider_id: data.providerId,
+        status: "completed",
+        scheduled_start: now.toISOString(),
+        price: 0,
+        currency: "USD",
+        address: "N/A",
+        metadata: { scheduledDate: now.toISOString().split("T")[0], scheduledTime: "00:00", notes: "Review booking" },
+      };
+      const { data: booking, error: bErr } = await supabase.from("bookings").insert(placeholderBooking).select().single();
+      if (bErr) throw new Error("Could not create review: " + bErr.message);
+      bookingId = booking.id;
+    }
 
     const row: any = {
       id: randomUUID(),
-      booking_id: data.bookingId,
+      booking_id: bookingId,
       customer_id: data.customerId,
       provider_id: data.providerId,
       rating: data.rating,
@@ -343,15 +377,8 @@ export class SupabaseStorage implements IStorage {
     if (error) throw error;
     const review = mapReview(created);
 
-    // Update service rating
-    const allReviews = await this.getReviewsByService(data.serviceId);
-    if (allReviews.length > 0) {
-      const avg = allReviews.reduce((sum, r) => sum + r.rating, 0) / allReviews.length;
-      await this.updateService(data.serviceId, {
-        rating: Math.round(avg * 10) / 10,
-        reviewCount: allReviews.length,
-      });
-    }
+    // Note: service rating is computed live from reviews in the API response.
+    // Supabase services table has no rating/review_count columns to persist.
 
     return review;
   }
