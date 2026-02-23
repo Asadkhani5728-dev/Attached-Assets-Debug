@@ -64,7 +64,7 @@ export function Navigation({ transparent = false }: NavigationProps) {
                   <DropdownMenuTrigger asChild>
                     <button data-testid="button-user-menu" className="flex items-center gap-2 px-4 py-2 border-2 border-[#111827] rounded-xl bg-[#FF6A00] hover:bg-[#e55f00] shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all duration-150 text-sm font-bold text-white">
                       <User className="w-4 h-4" />
-                      {user.fullName.split(" ")[0]}
+                      {(user.fullName || user.username || "Me").split(" ")[0]}
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48 border-2 border-[#111827] rounded-xl shadow-skill-sm">
