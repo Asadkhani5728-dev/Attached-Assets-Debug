@@ -3,7 +3,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/App";
 import { apiRequest } from "@/lib/queryClient";
-import { Wrench, Loader2, Eye, EyeOff } from "lucide-react";
+import { Wrench, Loader2, Eye, EyeOff, UserPlus } from "lucide-react";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -15,36 +15,64 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [noAccountEmail, setNoAccountEmail] = useState<string | null>(null);
   const [form, setForm] = useState({ fullName: "", email: "", password: "", role: "customer" as "customer" | "provider", username: "" });
   const { setUser } = useAuth();
   const { toast } = useToast();
 
-  const switchMode = (m: "login" | "signup") => {
+  const switchMode = (m: "login" | "signup", keepEmail = false) => {
     setMode(m);
-    setForm({ fullName: "", email: "", password: "", role: "customer", username: "" });
+    setNoAccountEmail(null);
+    setForm(prev => ({
+      fullName: "",
+      email: keepEmail ? prev.email : "",
+      password: "",
+      role: "customer",
+      username: "",
+    }));
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setNoAccountEmail(null);
     try {
       if (mode === "signup") {
         const username = form.email.split("@")[0].replace(/[^a-z0-9]/gi, "_").toLowerCase();
         const user = await apiRequest("POST", "/api/auth/register", { ...form, username, password: form.password });
         setUser(user);
         toast({ title: "Welcome to SkillServ!", description: "Your account has been created." });
+        onClose();
       } else {
-        const user = await apiRequest("POST", "/api/auth/login", { email: form.email, password: form.password });
-        setUser(user);
-        toast({ title: "Welcome back!", description: "You're now signed in." });
+        try {
+          const user = await apiRequest("POST", "/api/auth/login", { email: form.email, password: form.password });
+          setUser(user);
+          toast({ title: "Welcome back!", description: "You're now signed in." });
+          onClose();
+        } catch (err: any) {
+          const body = tryParseError(err);
+          if (body?.code === "EMAIL_NOT_FOUND") {
+            setNoAccountEmail(form.email);
+          } else {
+            toast({ title: "Incorrect password", description: body?.message || "Please check your password and try again.", variant: "destructive" });
+          }
+        }
       }
-      onClose();
     } catch (e: any) {
       toast({ title: "Error", description: e.message || "Something went wrong.", variant: "destructive" });
     } finally {
       setLoading(false);
     }
   };
+
+  function tryParseError(err: any): { message?: string; code?: string } | null {
+    try {
+      const msg: string = err?.message ?? "";
+      const jsonStart = msg.indexOf("{");
+      if (jsonStart !== -1) return JSON.parse(msg.slice(jsonStart));
+    } catch {}
+    return null;
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
@@ -132,15 +160,35 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
               </div>
             )}
 
-            <button
-              type="submit"
-              data-testid="button-submit-auth"
-              disabled={loading}
-              className="w-full py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-[0_4px_0_#111827] hover:shadow-[0_2px_0_#111827] hover:translate-y-[2px] active:shadow-none active:translate-y-[4px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
-            >
-              {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {mode === "login" ? "Sign in" : "Create account"}
-            </button>
+            {noAccountEmail && (
+              <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-4">
+                <p className="text-sm font-semibold text-amber-800 mb-1">No account found</p>
+                <p className="text-sm text-amber-700 mb-3">
+                  There's no account for <span className="font-semibold">{noAccountEmail}</span>. Would you like to create one?
+                </p>
+                <button
+                  type="button"
+                  data-testid="button-switch-to-signup"
+                  onClick={() => switchMode("signup", true)}
+                  className="w-full py-2 bg-[#FF6A00] text-white text-sm font-bold border-2 border-[#111827] rounded-xl shadow-[0_3px_0_#111827] hover:shadow-[0_1px_0_#111827] hover:translate-y-[2px] transition-all flex items-center justify-center gap-2"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Sign up with this email
+                </button>
+              </div>
+            )}
+
+            {!noAccountEmail && (
+              <button
+                type="submit"
+                data-testid="button-submit-auth"
+                disabled={loading}
+                className="w-full py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-[0_4px_0_#111827] hover:shadow-[0_2px_0_#111827] hover:translate-y-[2px] active:shadow-none active:translate-y-[4px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {mode === "login" ? "Sign in" : "Create account"}
+              </button>
+            )}
 
             <p className="text-center text-sm text-[#6B7280]">
               {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}

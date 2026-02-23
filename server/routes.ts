@@ -20,7 +20,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const { email, password } = req.body;
       const user = await storage.getUserByEmail(email);
-      if (!user || user.password !== password) return res.status(401).json({ message: "Invalid email or password" });
+      if (!user) return res.status(401).json({ message: "No account found with this email. Please sign up first.", code: "EMAIL_NOT_FOUND" });
+      if (user.password !== password) return res.status(401).json({ message: "Incorrect password. Please try again.", code: "WRONG_PASSWORD" });
       const { password: _, ...safe } = user;
       res.json(safe);
     } catch (e: any) { res.status(400).json({ message: e.message }); }
