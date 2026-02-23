@@ -25,4 +25,7 @@ export interface IStorage {
   createReview(review: InsertReview): Promise<Review>;
 }
 
-export const storage: IStorage = new SupabaseStorage();
+const supabaseStorage = new SupabaseStorage();
+supabaseStorage.seed().catch(err => console.error("Seed error:", err));
+
+export const storage: IStorage = supabaseStorage;
