@@ -53,7 +53,8 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
     setLoading(true);
     setNoAccountEmail(null);
     try {
-      const user = await apiRequest("POST", "/api/auth/login", { email: form.email, password: form.password });
+      const res = await apiRequest("POST", "/api/auth/login", { email: form.email, password: form.password });
+      const user = await res.json();
       setUser(user);
       toast({ title: "Welcome back!", description: "You're now signed in." });
       onClose();
@@ -74,12 +75,13 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
     e.preventDefault();
     setLoading(true);
     try {
-      await apiRequest("POST", "/api/auth/send-verification", {
+      const res = await apiRequest("POST", "/api/auth/send-verification", {
         email: form.email,
         fullName: form.fullName,
         role: form.role,
         password: form.password,
       });
+      await res.json();
       setStep("verify");
       setCodeDigits(["", "", "", "", "", ""]);
       setTimeout(() => codeRefs.current[0]?.focus(), 100);
@@ -101,12 +103,13 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
   const handleResend = async () => {
     setResending(true);
     try {
-      await apiRequest("POST", "/api/auth/send-verification", {
+      const res = await apiRequest("POST", "/api/auth/send-verification", {
         email: form.email,
         fullName: form.fullName,
         role: form.role,
         password: form.password,
       });
+      await res.json();
       setCodeDigits(["", "", "", "", "", ""]);
       setTimeout(() => codeRefs.current[0]?.focus(), 100);
       toast({ title: "Code resent!", description: "A new code has been sent to your inbox." });
@@ -123,7 +126,8 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
     if (code.length < 6) return;
     setLoading(true);
     try {
-      const user = await apiRequest("POST", "/api/auth/verify-email", { email: form.email, code });
+      const res = await apiRequest("POST", "/api/auth/verify-email", { email: form.email, code });
+      const user = await res.json();
       setUser(user);
       setStep("done");
       setTimeout(() => {
