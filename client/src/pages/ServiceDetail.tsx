@@ -42,7 +42,7 @@ function InteractiveStarRating({ value, onChange }: { value: number; onChange: (
 
 export default function ServiceDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const [authOpen, setAuthOpen] = useState(false);
@@ -86,7 +86,13 @@ export default function ServiceDetailPage() {
 
   const handleBook = (e: FormEvent) => {
     e.preventDefault();
-    if (!user) { setAuthOpen(true); return; }
+    // Guard: user must exist AND have a valid id — if not, session is corrupted, force re-login
+    if (!user || !user.id) {
+      logout();
+      setAuthOpen(true);
+      toast({ title: "Session expired", description: "Please sign in again to continue.", variant: "destructive" });
+      return;
+    }
     if (!service) return;
     bookingMutation.mutate({
       serviceId: service.id,
@@ -347,7 +353,7 @@ export default function ServiceDetailPage() {
                 ) : (
                   <button
                     data-testid="button-book-now"
-                    onClick={() => { if (!user) { setAuthOpen(true); } else { setShowBooking(s => !s); } }}
+                    onClick={() => { if (!user?.id) { logout(); setAuthOpen(true); } else { setShowBooking(s => !s); } }}
                     className="w-full py-3.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill hover:shadow-skill-hover hover:translate-y-[2px] active:shadow-none transition-all text-lg"
                   >
                     {showBooking ? "Cancel booking" : "Book this service"}
