@@ -49,7 +49,7 @@ export default function ServiceDetailPage() {
   const { t } = useLanguage();
   const [authOpen, setAuthOpen] = useState(false);
 
-  const [bookingForm, setBookingForm] = useState({ date: "", time: "", address: "", notes: "" });
+  const [bookingForm, setBookingForm] = useState({ date: "", time: "", address: "", notes: "", paymentMethod: "cash" });
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: "" });
   const [showBooking, setShowBooking] = useState(false);
   const [showReview, setShowReview] = useState(false);
@@ -68,7 +68,7 @@ export default function ServiceDetailPage() {
     onSuccess: () => {
       toast({ title: "Booking confirmed! 🎉", description: "Your booking has been submitted. The provider will confirm soon." });
       setShowBooking(false);
-      setBookingForm({ date: "", time: "", address: "", notes: "" });
+      setBookingForm({ date: "", time: "", address: "", notes: "", paymentMethod: "cash" });
       queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
       setTimeout(() => navigate("/dashboard"), 1800);
@@ -96,6 +96,7 @@ export default function ServiceDetailPage() {
       return;
     }
     if (!service) return;
+    const commissionAmount = service.price * 0.1;
     bookingMutation.mutate({
       serviceId: service.id,
       customerId: user.id,
@@ -106,6 +107,9 @@ export default function ServiceDetailPage() {
       notes: bookingForm.notes,
       totalPrice: service.price,
       address: bookingForm.address,
+      paymentMethod: bookingForm.paymentMethod,
+      commissionAmount,
+      commissionStatus: "pending",
     });
   };
 
@@ -378,6 +382,25 @@ export default function ServiceDetailPage() {
                           <option key={tm} value={tm}>{tm}</option>
                         ))}
                       </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.serviceDetail.paymentMethod || "Payment Method"}</label>
+                      <select required value={bookingForm.paymentMethod} onChange={e => setBookingForm(f => ({ ...f, paymentMethod: e.target.value } as any))} data-testid="select-payment-method"
+                        className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white">
+                        <option value="cash">Cash on Service</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="online">Online Payment</option>
+                      </select>
+                      {bookingForm.paymentMethod === "online" && (
+                        <p className="text-xs text-[#6B7280] mt-1.5 italic">Payment gateway coming soon</p>
+                      )}
+                      {bookingForm.paymentMethod === "bank_transfer" && (
+                        <div className="mt-2 p-3 bg-[#EAF7FF] border-2 border-[#111827] rounded-xl text-xs space-y-1">
+                          <p className="font-bold">HBL Bank Limited</p>
+                          <p>Account: SkillServ Pakistan</p>
+                          <p>IBAN: PK72HABB00123456789012</p>
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.serviceDetail.yourAddress}</label>

@@ -22,7 +22,7 @@ function generateCode(): string {
 
 function cleanExpired() {
   const now = Date.now();
-  for (const [email, v] of pendingVerifications.entries()) {
+  for (const [email, v] of Array.from(pendingVerifications.entries())) {
     if (v.expiresAt < now) pendingVerifications.delete(email);
   }
 }
@@ -136,7 +136,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // ─── Services ─────────────────────────────────────────────────────────────
 
   app.get("/api/services", async (req, res) => {
-    const { category, search, minPrice, maxPrice, minRating } = req.query;
+    const { category, search, minPrice, maxPrice, minRating, city } = req.query;
     const services = await storage.getServices({
       category: category as string,
       search: search as string,
@@ -144,19 +144,151 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       maxPrice: maxPrice ? Number(maxPrice) : undefined,
       minRating: minRating ? Number(minRating) : undefined,
     });
+
+    const providerMetas = await storage.getAllProviderMeta();
+    const metaMap = new Map(providerMetas.map(m => [m.providerId, m]));
+
     const enriched = await Promise.all(services.map(async (s) => {
       const provider = await storage.getUser(s.providerId);
-      return { ...s, provider: provider ? { id: provider.id, fullName: provider.fullName, rating: provider.rating, verified: provider.verified, avatar: provider.avatar } : null };
+      const meta = metaMap.get(s.providerId);
+      
+      // Filter by approved status
+      if (meta?.verificationStatus !== "approved") {
+        return null;
+      }
+
+      return { 
+        ...s, 
+        provider: provider ? { 
+          id: provider.id, 
+          fullName: provider.fullName, 
+          rating: provider.rating, 
+          verified: provider.verified, 
+          avatar: provider.avatar 
+        } : null,
+        meta: meta || null,
+        isPromoted: meta?.isPromoted || false,
+        promotionLevel: meta?.promotionLevel || "none"
+      };
     }));
-    res.json(enriched);
+
+    let filtered = enriched.filter((item): item is NonNullable<typeof item> => item !== null);
+
+    // Sort results
+    const promoWeights: Record<string, number> = {
+      "premium": 3,
+      "featured": 2,
+      "basic": 1,
+      "none": 0
+    };
+
+    filtered.sort((a, b) => {
+      // 1. Promotion level
+      const weightA = promoWeights[a.promotionLevel || "none"] || 0;
+      const weightB = promoWeights[b.promotionLevel || "none"] || 0;
+      if (weightA !== weightB) return weightB - weightA;
+
+      // 2. City match (if city filter applied, matching city first)
+      if (city && city !== "all") {
+        const aCityMatch = a.meta?.city === city ? 1 : 0;
+        const bCityMatch = b.meta?.city === city ? 1 : 0;
+        if (aCityMatch !== bCityMatch) return bCityMatch - aCityMatch;
+      }
+
+      // 3. Match score
+      const matchA = a.meta?.matchScore || 0;
+      const matchB = b.meta?.matchScore || 0;
+      if (matchA !== matchB) return matchB - matchA;
+
+      // 4. Rating
+      const ratingA = a.rating || 0;
+      const ratingB = b.rating || 0;
+      if (ratingA !== ratingB) return ratingB - ratingA;
+
+      return 0;
+    });
+
+    // If city is specified, we might want to keep it as a filter or just a sort preference.
+    // The requirement says "if city filter applied, matching city first", which suggests 
+    // it might not be a hard filter anymore if we want to show "matching city first".
+    // However, the previous implementation had it as a hard filter.
+    // Let's keep it as a hard filter if that's what's expected, but the sort handles it if it's not.
+    if (city && city !== "all") {
+      // If we want to strictly filter:
+      // filtered = filtered.filter(s => s.meta?.city === city);
+      // But based on "matching city first", maybe we don't filter?
+      // Let's check the BrowseServices.tsx to see if it expects filtering.
+      // BrowseServices.tsx uses this API and expects the results to be what's displayed.
+      // Usually "Filter" means hard filter.
+      // I'll keep the hard filter for now as it was there, but the sort also handles it.
+      filtered = filtered.filter(s => s.meta?.city === city);
+    }
+
+    res.json(filtered);
   });
 
-  app.get("/api/services/:id", async (req, res) => {
-    const service = await storage.getService(req.params.id);
-    if (!service) return res.status(404).json({ message: "Service not found" });
-    const provider = await storage.getUser(service.providerId);
-    const reviews = await storage.getReviewsByService(service.id);
-    res.json({ ...service, provider: provider ? { id: provider.id, fullName: provider.fullName, rating: provider.rating, reviewCount: provider.reviewCount, verified: provider.verified, bio: provider.bio, location: provider.location, avatar: provider.avatar } : null, reviews });
+  app.get("/api/providers/:id/meta", async (req, res) => {
+    try {
+      const meta = await storage.getProviderMeta(req.params.id);
+      res.json(meta || {});
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.patch("/api/providers/:id/meta", async (req, res) => {
+    try {
+      const meta = await storage.updateProviderMeta(req.params.id, req.body);
+      res.json(meta);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.patch("/api/users/:id", async (req, res) => {
+    try {
+      const user = await storage.updateUser(req.params.id, req.body);
+      if (!user) return res.status(404).json({ message: "User not found" });
+      const { password: _, ...safe } = user;
+      res.json(safe);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+
+  app.get("/api/providers/:id", async (req, res) => {
+    const provider = await storage.getUser(req.params.id);
+    if (!provider) return res.status(404).json({ message: "Provider not found" });
+    
+    const meta = await storage.getProviderMeta(provider.id);
+    const services = await storage.getServicesByProvider(provider.id);
+    const reviews = await storage.getReviewsByProvider(provider.id);
+
+    // Calculate completion rate from bookings
+    const bookings = await storage.getBookings(provider.id, "provider");
+    const completed = bookings.filter(b => b.status === "completed").length;
+    const completionRate = bookings.length > 0 ? completed / bookings.length : 0;
+
+    // Simplified match score calculation
+    // (rating/5 * 40) + (completion_rate * 30) + (fixed 30 for response/distance for now)
+    const ratingScore = (provider.rating || 0) / 5 * 40;
+    const completionScore = completionRate * 30;
+    const matchScore = Math.round(ratingScore + completionScore + 30);
+
+    const safeMeta = meta || {
+      providerId: provider.id,
+      matchScore: matchScore,
+      verificationStatus: "pending",
+      registrationFeePaid: false,
+      isPromoted: false,
+      promotionLevel: "none",
+      city: null
+    };
+
+    if (!meta) {
+      await storage.updateProviderMeta(provider.id, { matchScore });
+    }
+
+    res.json({
+      ...provider,
+      meta: { ...safeMeta, matchScore },
+      services,
+      reviews
+    });
   });
 
   app.get("/api/providers/:id/services", async (req, res) => {
@@ -213,6 +345,42 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(booking);
   });
 
+  // ─── Job Proofs ─────────────────────────────────────────────────────────────
+
+  app.post("/api/bookings/:id/proof", async (req, res) => {
+    try {
+      const { beforePhotoUrl, afterPhotoUrl, videoUrl, description } = req.body;
+      const bookingId = req.params.id;
+
+      const proof = await storage.createJobProof({
+        bookingId,
+        beforePhotoUrl: beforePhotoUrl || null,
+        afterPhotoUrl: afterPhotoUrl || null,
+        videoUrl: videoUrl || null,
+        createdAt: new Date().toISOString(),
+      });
+
+      // Update booking status to completed after proof is uploaded
+      const booking = await storage.updateBookingStatus(bookingId, "completed");
+      if (!booking) return res.status(404).json({ message: "Booking not found" });
+
+      res.json({ proof, booking });
+    } catch (e: any) {
+      console.error("Create job proof error:", e);
+      res.status(400).json({ message: e.message });
+    }
+  });
+
+  app.get("/api/bookings/:id/proof", async (req, res) => {
+    try {
+      const proof = await storage.getJobProof(req.params.id);
+      if (!proof) return res.status(404).json({ message: "Proof not found" });
+      res.json(proof);
+    } catch (e: any) {
+      res.status(400).json({ message: e.message });
+    }
+  });
+
   // ─── Reviews ──────────────────────────────────────────────────────────────
 
   app.get("/api/reviews/service/:serviceId", async (req, res) => {
@@ -235,6 +403,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   // ─── Admin ────────────────────────────────────────────────────────────────
 
+  app.get("/api/admin/run-migrations", async (_req, res) => {
+    try {
+      const fs = await import("fs/promises");
+      const path = await import("path");
+      const sql = await fs.readFile(path.join(process.cwd(), "supabase", "migrations.sql"), "utf-8");
+      res.type("text/plain").send(sql);
+    } catch (e: any) {
+      res.status(500).json({ message: "Failed to read migration file: " + e.message });
+    }
+  });
+
   app.get("/api/admin/users", async (req, res) => {
     try {
       const users = await storage.getAllUsers();
@@ -249,6 +428,74 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const user = await storage.updateUser(req.params.id, { role });
       if (!user) return res.status(404).json({ message: "User not found" });
       res.json({ id: user.id, role: user.role });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.get("/api/admin/pending-providers", async (req, res) => {
+    try {
+      const users = await storage.getAllUsers();
+      const providers = users.filter(u => u.role === "provider");
+      const providerMetas = await storage.getAllProviderMeta();
+      const metaMap = new Map(providerMetas.map(m => [m.providerId, m]));
+
+      const pending = providers.map(p => ({
+        ...p,
+        meta: metaMap.get(p.id) || null
+      })).filter(p => p.meta?.verificationStatus === "pending");
+
+      res.json(pending);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.patch("/api/admin/providers/:id/approve", async (req, res) => {
+    try {
+      await storage.updateProviderMeta(req.params.id, { verificationStatus: "approved" });
+      await storage.updateUser(req.params.id, { verified: true });
+      res.json({ success: true });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.patch("/api/admin/providers/:id/reject", async (req, res) => {
+    try {
+      await storage.updateProviderMeta(req.params.id, { verificationStatus: "rejected" });
+      await storage.updateUser(req.params.id, { verified: false });
+      res.json({ success: true });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.get("/api/admin/commissions", async (req, res) => {
+    try {
+      const users = await storage.getAllUsers();
+      const userMap = new Map(users.map(u => [u.id, u]));
+
+      // We need to get all bookings and filter for cash payments
+      // Since getBookings requires userId/role, let's add a way to get all bookings or iterate users
+      // Actually, storage doesn't have getAllBookings, let's see if we can use getBookings for all providers
+      const providers = users.filter(u => u.role === "provider" || u.role === "admin");
+      let allBookings: any[] = [];
+      for (const p of providers) {
+        const bookings = await storage.getBookings(p.id, "provider");
+        allBookings = allBookings.concat(bookings);
+      }
+
+      // Deduplicate if any (though provider-role bookings should be unique per provider)
+      const cashBookings = allBookings
+        .filter(b => b.paymentMethod === "cash")
+        .map(b => ({
+          ...b,
+          customerName: userMap.get(b.customerId)?.fullName || "Unknown",
+          providerName: userMap.get(b.providerId)?.fullName || "Unknown"
+        }));
+
+      res.json(cashBookings);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.patch("/api/admin/commissions/:id/mark-paid", async (req, res) => {
+    try {
+      const booking = await storage.updateBooking(req.params.id, { commissionStatus: "paid" });
+      if (!booking) return res.status(404).json({ message: "Booking not found" });
+      res.json(booking);
     } catch (e: any) { res.status(500).json({ message: e.message }); }
   });
 
@@ -275,6 +522,66 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const inProgress = bookings.filter(b => b.status === "in_progress");
     const totalRevenue = completed.reduce((sum, b) => sum + b.totalPrice, 0);
     res.json({ total: bookings.length, completed: completed.length, pending: pending.length, inProgress: inProgress.length, totalRevenue });
+  });
+
+  // ─── Promotions ─────────────────────────────────────────────────────────────
+
+  app.get("/api/providers/:id/meta", async (req, res) => {
+    try {
+      const meta = await storage.getProviderMeta(req.params.id);
+      if (!meta) {
+        // Return default meta if not found
+        const defaultValue = {
+          providerId: req.params.id,
+          latitude: null,
+          longitude: null,
+          verificationStatus: "pending",
+          registrationFeePaid: false,
+          documentUrl: null,
+          selfieUrl: null,
+          isPromoted: false,
+          promotionLevel: "none",
+          promotionExpiry: null,
+          matchScore: 0,
+          city: null,
+        };
+        return res.json(defaultValue);
+      }
+      res.json(meta);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.post("/api/promotions", async (req, res) => {
+    try {
+      const { providerId, level, days, amountPaid, paymentMethod } = req.body;
+      if (!providerId || !level || !days || !amountPaid) {
+        return res.status(400).json({ message: "Missing required fields" });
+      }
+
+      const expiryDate = new Date();
+      expiryDate.setDate(expiryDate.getDate() + days);
+
+      const promo = await storage.createPromotion({
+        providerId,
+        level,
+        expiryDate: expiryDate.toISOString(),
+        amountPaid,
+        createdAt: new Date().toISOString(),
+      });
+
+      // Update provider meta
+      await storage.updateProviderMeta(providerId, {
+        isPromoted: true,
+        promotionLevel: level,
+        promotionExpiry: expiryDate.toISOString(),
+      });
+
+      res.json(promo);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
   });
 
   return httpServer;

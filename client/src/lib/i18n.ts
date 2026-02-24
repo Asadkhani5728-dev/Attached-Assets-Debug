@@ -57,6 +57,19 @@ export const translations = {
       moving: "Moving",
       assembly: "Assembly",
       tvMounting: "TV Mounting",
+      city: "City",
+      anyCity: "Any City",
+      matchScore: "Match",
+      karachi: "Karachi",
+      lahore: "Lahore",
+      islamabad: "Islamabad",
+      rawalpindi: "Rawalpindi",
+      faisalabad: "Faisalabad",
+      multan: "Multan",
+      peshawar: "Peshawar",
+      quetta: "Quetta",
+      sialkot: "Sialkot",
+      gujranwala: "Gujranwala",
     },
     serviceDetail: {
       perHour: "per hour",
@@ -81,6 +94,7 @@ export const translations = {
       notes: "Notes (optional)",
       specialInstructions: "Special instructions...",
       confirmBooking: "Confirm booking",
+      paymentMethod: "Payment Method",
       verified: "Verified",
       verifiedProvider: "Verified & insured provider",
       satisfactionGuaranteed: "Satisfaction guaranteed",
@@ -219,6 +233,19 @@ export const translations = {
       moving: "اسباب منتقل کریں",
       assembly: "اسمبلی",
       tvMounting: "ٹی وی نصب کریں",
+      city: "شہر",
+      anyCity: "کوئی بھی شہر",
+      matchScore: "میچ",
+      karachi: "کراچی",
+      lahore: "لاہور",
+      islamabad: "اسلام آباد",
+      rawalpindi: "راولپنڈی",
+      faisalabad: "فیصل آباد",
+      multan: "ملتان",
+      peshawar: "پشاور",
+      quetta: "کوئٹہ",
+      sialkot: "سیالکوٹ",
+      gujranwala: "گوجرانوالہ",
     },
     serviceDetail: {
       perHour: "فی گھنٹہ",
@@ -243,6 +270,7 @@ export const translations = {
       notes: "نوٹس (اختیاری)",
       specialInstructions: "خصوصی ہدایات...",
       confirmBooking: "بکنگ کی تصدیق کریں",
+      paymentMethod: "ادائیگی کا طریقہ",
       verified: "تصدیق شدہ",
       verifiedProvider: "تصدیق شدہ اور بیمہ شدہ فراہم کنندہ",
       satisfactionGuaranteed: "اطمینان کی ضمانت",
@@ -327,5 +355,12 @@ export const translations = {
   },
 } as const;
 
-export type TranslationKeys = typeof translations.en;
+export type TranslationKeys = {
+  [K in keyof typeof translations.en]: {
+    [P in keyof typeof translations.en[K]]: string;
+  };
+};
 export type T = TranslationKeys;
+
+// Ensure ur translations match the structure of en translations
+const _check: Record<Language, TranslationKeys> = translations;

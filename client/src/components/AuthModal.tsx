@@ -135,6 +135,9 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
       setTimeout(() => {
         toast({ title: "Account created! 🎉", description: "Welcome to SkillServ." });
         onClose();
+        if (user.role === "provider") {
+          window.location.href = "/provider-registration";
+        }
         reset();
       }, 1400);
     } catch (err: any) {

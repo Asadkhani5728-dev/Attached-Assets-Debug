@@ -25,7 +25,7 @@ function mapProfile(row: any, decodedRole?: string): User {
     phone: row.phone ?? null,
     rating: row.rating ?? 0,
     reviewCount: row.total_reviews ?? 0,
-    verified: row.is_active ?? false,
+    verified: row.is_active && row.is_provider ? false : (row.is_active ?? false),
     createdAt: row.created_at ?? new Date().toISOString(),
   };
 }
@@ -70,6 +70,9 @@ function mapBooking(row: any): Booking {
     notes: meta.notes ?? null,
     totalPrice: row.price ?? 0,
     address: row.address ?? "",
+    paymentMethod: row.payment_method ?? (meta.payment_method || "cash"),
+    commissionAmount: row.commission_amount ?? (meta.commission_amount || 0),
+    commissionStatus: row.commission_status ?? (meta.commission_status || "pending"),
     createdAt: row.created_at ?? new Date().toISOString(),
   };
 }
@@ -132,7 +135,7 @@ function decodeCredentials(displayName: string | null): { username: string; pass
 
 // ─── Storage Implementation ───────────────────────────────────────────────────
 
-export class SupabaseStorage implements IStorage {
+export class SupabaseStorage {
 
   async getUser(id: string): Promise<User | undefined> {
     const { data, error } = await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
@@ -281,12 +284,12 @@ export class SupabaseStorage implements IStorage {
     if (updates.tags !== undefined) {
       // Preserve the cat: prefix tag when updating other tags
       const { data: current } = await supabase.from("services").select("tags").eq("id", id).maybeSingle();
-      const catTag = (current?.tags ?? []).find((t: string) => t.startsWith("cat:"));
-      row.tags = catTag ? [catTag, ...updates.tags] : updates.tags;
+      const catTag = ((current?.tags as string[]) ?? []).find((t: string) => t.startsWith("cat:"));
+      row.tags = catTag ? [catTag, ...(updates.tags || [])] : updates.tags;
     }
     if (updates.category !== undefined) {
       const { data: current } = await supabase.from("services").select("tags").eq("id", id).maybeSingle();
-      const otherTags = (current?.tags ?? []).filter((t: string) => !t.startsWith("cat:"));
+      const otherTags = ((current?.tags as string[]) ?? []).filter((t: string) => !t.startsWith("cat:"));
       row.tags = [`cat:${updates.category}`, ...otherTags];
     }
 
@@ -329,10 +332,16 @@ export class SupabaseStorage implements IStorage {
       price: data.totalPrice,
       currency: "USD",
       address: data.address,
+      payment_method: data.paymentMethod ?? "cash",
+      commission_amount: data.commissionAmount ?? 0,
+      commission_status: data.commissionStatus ?? "pending",
       metadata: {
         scheduledDate: data.scheduledDate,
         scheduledTime: data.scheduledTime,
         notes: data.notes ?? null,
+        payment_method: data.paymentMethod ?? "cash",
+        commission_amount: data.commissionAmount ?? 0,
+        commission_status: data.commissionStatus ?? "pending",
       },
     };
     const { data: created, error } = await supabase.from("bookings").insert(row).select().single();
@@ -342,6 +351,25 @@ export class SupabaseStorage implements IStorage {
 
   async updateBookingStatus(id: string, status: string): Promise<Booking | undefined> {
     const { data, error } = await supabase.from("bookings").update({ status }).eq("id", id).select().maybeSingle();
+    if (error) throw error;
+    return data ? mapBooking(data) : undefined;
+  }
+
+  async updateBooking(id: string, updates: Partial<Booking>): Promise<Booking | undefined> {
+    const row: any = {};
+    if (updates.status !== undefined) row.status = updates.status;
+    if (updates.totalPrice !== undefined) row.price = updates.totalPrice;
+    if (updates.address !== undefined) row.address = updates.address;
+    if (updates.paymentMethod !== undefined) row.payment_method = updates.paymentMethod;
+    if (updates.commissionAmount !== undefined) row.commission_amount = updates.commissionAmount;
+    if (updates.commissionStatus !== undefined) row.commission_status = updates.commissionStatus;
+    
+    // Update metadata as well to keep it in sync if needed
+    const { data: current } = await supabase.from("bookings").select("metadata").eq("id", id).maybeSingle();
+    const newMetadata = { ...(current?.metadata || {}), ...updates };
+    row.metadata = newMetadata;
+
+    const { data, error } = await supabase.from("bookings").update(row).eq("id", id).select().maybeSingle();
     if (error) throw error;
     return data ? mapBooking(data) : undefined;
   }

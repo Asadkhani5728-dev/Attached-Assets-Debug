@@ -1,0 +1,98 @@
+You are a senior full-stack engineer and marketplace architect.
+
+My SkillServe platform (home services marketplace for electricians, plumbers, AC repair) is working and connected to Supabase.
+
+I need to upgrade it with advanced production-ready features for the Pakistani market.
+
+Please implement the following improvements:
+
+----------------------------------------------------
+1. LOCATION-BASED SEARCH
+----------------------------------------------------
+- Add latitude and longitude fields in profiles.
+- Capture geolocation during provider registration.
+- Sort providers by nearest distance.
+- Implement Smart Match Score:
+  - Distance
+  - Rating
+  - Completion rate
+  - Response time
+- Display match percentage on provider cards.
+
+----------------------------------------------------
+2. PROVIDER REGISTRATION FEE (3000 PKR)
+----------------------------------------------------
+- Provider must pay 3000 PKR before activation.
+- After payment, set status = pending_admin_approval.
+- Only approved providers appear in search results.
+
+----------------------------------------------------
+3. ADMIN APPROVAL SYSTEM
+----------------------------------------------------
+- Create admin dashboard to:
+  - View new providers
+  - Approve or reject providers
+  - View ID documents
+- Add verification_status field.
+
+----------------------------------------------------
+4. ID VERIFICATION SYSTEM
+----------------------------------------------------
+- Add ID upload and selfie verification.
+- Store document URLs securely.
+- Add verification timestamps.
+
+----------------------------------------------------
+5. VIDEO PROOF COMPLETION SYSTEM
+----------------------------------------------------
+- Before marking booking complete, provider must upload:
+  - Before photo
+  - After photo
+  - Short completion video
+- Store proof in job_proofs table.
+
+----------------------------------------------------
+6. PAYMENT OPTIONS FOR PAKISTAN
+----------------------------------------------------
+Add 3 payment methods:
+
+1. Online Payment (structure only, gateway to be added later).
+2. Cash on Service.
+3. Manual Bank Transfer.
+
+For Cash Payment:
+- Add commission tracking system.
+- Add platform_commission field in bookings.
+- Add commission_status (pending/paid).
+- Create admin view for unpaid commissions.
+
+----------------------------------------------------
+7. PROVIDER PROMOTION SYSTEM (NEW REVENUE FEATURE)
+----------------------------------------------------
+- Add "Promote My Profile" feature.
+- Allow providers to pay for promotion:
+  - 3 days
+  - 15 days
+  - 30 days
+- Add fields:
+  - is_promoted
+  - promotion_expiry_date
+  - promotion_level
+- Promoted providers appear at top but clearly labeled as Sponsored.
+
+----------------------------------------------------
+8. SEARCH RANKING PRIORITY
+----------------------------------------------------
+Order providers by:
+1. Active Promotion
+2. Smart Match Score
+3. Availability Status
+4. Distance
+
+----------------------------------------------------
+
+Do NOT redesign UI.
+Maintain clean architecture.
+Update Supabase schema if needed.
+Ensure everything works with Run button.
+Provide list of new environment variables required.

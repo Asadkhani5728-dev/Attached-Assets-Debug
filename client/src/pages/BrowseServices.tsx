@@ -3,30 +3,53 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Navigation } from "@/components/Navigation";
 import { motion } from "framer-motion";
-import { Search, Star, Shield, SlidersHorizontal } from "lucide-react";
+import { Search, Star, Shield, SlidersHorizontal, MapPin, TrendingUp } from "lucide-react";
 import { type Service } from "@shared/schema";
 import { useLanguage, formatPKR } from "@/lib/language";
+import { Badge } from "@/components/ui/badge";
 
 type EnrichedService = Service & {
   provider: { id: string; fullName: string; rating: number | null; verified: boolean | null; avatar: string | null } | null;
+  meta: { city: string | null; matchScore: number } | null;
+  isPromoted?: boolean;
+  promotionLevel?: string;
 };
 
 function ServiceCard({ service }: { service: EnrichedService }) {
   const { t, isUrdu } = useLanguage();
   return (
     <Link href={`/services/${service.id}`}>
-      <div data-testid={`card-service-${service.id}`} className="group bg-white border-2 border-[#111827] rounded-[20px] overflow-hidden shadow-skill hover:shadow-[0_6px_0_#111827] hover:translate-y-[-2px] transition-all cursor-pointer h-full flex flex-col">
+      <div data-testid={`card-service-${service.id}`} className="group bg-white border-2 border-[#111827] rounded-[20px] overflow-hidden shadow-skill hover:shadow-[0_6px_0_#111827] hover:translate-y-[-2px] transition-all cursor-pointer h-full flex flex-col relative">
+        {service.isPromoted && (
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20">
+            <div className="bg-[#FF6A00] border-2 border-[#111827] rounded-full px-3 py-1 text-[10px] font-black text-white shadow-skill-sm uppercase flex items-center gap-1 whitespace-nowrap">
+              <TrendingUp className="w-3 h-3" />
+              Sponsored
+            </div>
+          </div>
+        )}
         <div className="aspect-[16/9] overflow-hidden relative">
           {service.image ? (
             <img src={service.image} alt={service.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
           ) : (
             <div className="w-full h-full bg-[#F6F7C4] flex items-center justify-center text-4xl">🔧</div>
           )}
-          <div className="absolute top-3 right-3">
+          <div className="absolute top-3 left-3 flex flex-col gap-2">
             <div className="bg-white border-2 border-[#111827] rounded-full px-2.5 py-1 text-xs font-bold text-[#111827] shadow-skill-sm capitalize">
               {service.category.replace("-", " ")}
             </div>
+            {service.meta && service.meta.matchScore > 0 && (
+              <Badge className="bg-[#10B981] text-white border-2 border-[#111827] shadow-skill-sm font-bold">
+                {t.browse.matchScore}: {service.meta.matchScore}%
+              </Badge>
+            )}
           </div>
+          {service.meta?.city && (
+            <div className="absolute bottom-3 right-3 bg-white/90 backdrop-blur-sm border-2 border-[#111827] rounded-lg px-2 py-1 flex items-center gap-1 shadow-skill-sm">
+              <MapPin className="w-3 h-3 text-[#FF6A00]" />
+              <span className="text-[10px] font-bold text-[#111827]">{service.meta.city}</span>
+            </div>
+          )}
         </div>
 
         <div className="p-5 flex-1 flex flex-col">
@@ -87,10 +110,25 @@ export default function BrowseServicesPage() {
   const [search, setSearch] = useState(params.get("search") || "");
   const [searchInput, setSearchInput] = useState(params.get("search") || "");
   const [category, setCategory] = useState(params.get("category") || "all");
-  const [sort, setSort] = useState("rating");
+  const [city, setCity] = useState(params.get("city") || "all");
+  const [sort, setSort] = useState("recommended");
   const [showFilters, setShowFilters] = useState(false);
   const [maxPrice, setMaxPrice] = useState(100000);
   const [minRating, setMinRating] = useState(0);
+
+  const CITIES = [
+    { id: "all", label: t.browse.anyCity },
+    { id: "Karachi", label: t.browse.karachi },
+    { id: "Lahore", label: t.browse.lahore },
+    { id: "Islamabad", label: t.browse.islamabad },
+    { id: "Rawalpindi", label: t.browse.rawalpindi },
+    { id: "Faisalabad", label: t.browse.faisalabad },
+    { id: "Multan", label: t.browse.multan },
+    { id: "Peshawar", label: t.browse.peshawar },
+    { id: "Quetta", label: t.browse.quetta },
+    { id: "Sialkot", label: t.browse.sialkot },
+    { id: "Gujranwala", label: t.browse.gujranwala },
+  ];
 
   const CATEGORIES = [
     { id: "all", label: t.browse.allServices, emoji: "🔍" },
@@ -103,18 +141,21 @@ export default function BrowseServicesPage() {
   ];
 
   const SORT_OPTIONS = [
+    { value: "recommended", label: isUrdu ? "تجویز کردہ" : "Recommended" },
     { value: "rating", label: t.browse.highestRated },
+    { value: "match", label: isUrdu ? "بہترین میچ" : "Best Match" },
     { value: "price-asc", label: t.browse.priceLowHigh },
     { value: "price-desc", label: t.browse.priceHighLow },
   ];
 
-  const queryKey = ["/api/services", category, search, maxPrice, minRating];
+  const queryKey = ["/api/services", category, search, maxPrice, minRating, city];
   const { data: services = [], isLoading } = useQuery<EnrichedService[]>({
     queryKey,
     queryFn: async () => {
       const p = new URLSearchParams();
       if (category && category !== "all") p.set("category", category);
       if (search) p.set("search", search);
+      if (city && city !== "all") p.set("city", city);
       if (maxPrice < 100000) p.set("maxPrice", String(maxPrice));
       if (minRating > 0) p.set("minRating", String(minRating));
       const res = await fetch(`/api/services?${p.toString()}`);
@@ -123,6 +164,8 @@ export default function BrowseServicesPage() {
   });
 
   const sorted = [...services].sort((a, b) => {
+    if (sort === "recommended") return 0; // Use API sort order
+    if (sort === "match") return (b.meta?.matchScore || 0) - (a.meta?.matchScore || 0);
     if (sort === "rating") return (b.rating || 0) - (a.rating || 0);
     if (sort === "price-asc") return a.price - b.price;
     if (sort === "price-desc") return b.price - a.price;
@@ -172,7 +215,18 @@ export default function BrowseServicesPage() {
 
             {showFilters && (
               <div className="mt-4 bg-white border-2 border-[#111827] rounded-2xl p-5 shadow-skill-sm">
-                <div className="grid sm:grid-cols-2 gap-5">
+                <div className="grid sm:grid-cols-3 gap-5">
+                  <div>
+                    <label className="block text-sm font-bold text-[#111827] mb-2">{t.browse.city}</label>
+                    <select
+                      value={city}
+                      onChange={e => setCity(e.target.value)}
+                      data-testid="filter-city"
+                      className="w-full px-3 py-2 border-2 border-[#111827] rounded-xl text-sm font-semibold text-[#111827] bg-white focus:outline-none"
+                    >
+                      {CITIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                    </select>
+                  </div>
                   <div>
                     <label className="block text-sm font-bold text-[#111827] mb-2">
                       {t.browse.maxPrice}: {maxPrice >= 100000 ? t.browse.any : formatPKR(maxPrice)}
@@ -181,7 +235,7 @@ export default function BrowseServicesPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-[#111827] mb-2">{t.browse.minRating}: {minRating === 0 ? t.browse.any : `${minRating}+`}</label>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 flex-wrap">
                       {[0, 4, 4.5, 4.8].map(r => (
                         <button key={r} onClick={() => setMinRating(r)} data-testid={`filter-rating-${r}`}
                           className={`px-3 py-1.5 border-2 border-[#111827] rounded-lg text-sm font-semibold transition-all ${minRating === r ? "bg-[#FF6A00] text-white" : "bg-white text-[#111827]"}`}>
@@ -235,7 +289,7 @@ export default function BrowseServicesPage() {
               <div className="text-6xl mb-4">🔍</div>
               <h3 className="font-display font-black text-2xl text-[#111827] mb-2">{t.browse.noServicesFound}</h3>
               <p className="text-[#6B7280]">{t.browse.tryAdjusting}</p>
-              <button onClick={() => { setSearch(""); setSearchInput(""); setCategory("all"); }} className="mt-4 px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover transition-all">
+              <button onClick={() => { setSearch(""); setSearchInput(""); setCategory("all"); setCity("all"); }} className="mt-4 px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover transition-all">
                 {t.browse.clearFilters}
               </button>
             </div>

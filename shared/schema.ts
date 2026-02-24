@@ -47,6 +47,9 @@ export const bookings = pgTable("bookings", {
   notes: text("notes"),
   totalPrice: real("total_price").notNull(),
   address: text("address").notNull(),
+  paymentMethod: text("payment_method").default("cash"),
+  commissionAmount: real("commission_amount").default(0),
+  commissionStatus: text("commission_status").default("pending"),
   createdAt: text("created_at").notNull(),
 });
 

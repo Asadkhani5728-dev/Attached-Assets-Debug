@@ -10,8 +10,20 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard, Package, Calendar, LogOut,
   CheckCircle, Clock, AlertCircle, XCircle, Plus, DollarSign,
-  TrendingUp, Loader2, ArrowRight, Briefcase, X, Star, Image
+  TrendingUp, Loader2, ArrowRight, Briefcase, X, Star, Image, Camera, FileCheck
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 
 const BASE_CATEGORIES = [
   { id: "cleaning", emoji: "🧹" },
@@ -68,9 +80,14 @@ export default function DashboardPage() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const { t } = useLanguage();
-  const [activeTab, setActiveTab] = useState<"overview" | "bookings" | "services">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "bookings" | "services" | "promote">("overview");
   const [showAddService, setShowAddService] = useState(false);
   const [serviceForm, setServiceForm] = useState(EMPTY_SERVICE_FORM);
+  const [selectedPromo, setSelectedPromo] = useState<string | null>(null);
+  const [promoPaymentMethod, setPromoPaymentMethod] = useState<string>("cash");
+  const [selectedBookingForProof, setSelectedBookingForProof] = useState<any>(null);
+  const [proofForm, setProofForm] = useState({ beforePhotoUrl: "", afterPhotoUrl: "", description: "" });
+  const [viewingProof, setViewingProof] = useState<any>(null);
 
   if (!user) {
     return (
@@ -110,6 +127,15 @@ export default function DashboardPage() {
     enabled: user.role === "provider",
   });
 
+  const { data: providerMeta, isLoading: metaLoading } = useQuery({
+    queryKey: ["/api/providers", user.id, "meta"],
+    queryFn: async () => {
+      const res = await fetch(`/api/providers/${user.id}/meta`);
+      return res.json();
+    },
+    enabled: user.role === "provider",
+  });
+
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => apiRequest("PATCH", `/api/bookings/${id}/status`, { status }),
     onSuccess: () => {
@@ -129,6 +155,29 @@ export default function DashboardPage() {
     onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
+  const submitProof = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => apiRequest("POST", `/api/bookings/${id}/proof`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      setSelectedBookingForProof(null);
+      setProofForm({ beforePhotoUrl: "", afterPhotoUrl: "", description: "" });
+      toast({ title: "Job marked as complete!", description: "Proof has been uploaded successfully." });
+    },
+    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const fetchProof = async (bookingId: string) => {
+    try {
+      const res = await fetch(`/api/bookings/${bookingId}/proof`);
+      if (!res.ok) throw new Error("Proof not found");
+      const data = await res.json();
+      setViewingProof(data);
+    } catch (e: any) {
+      toast({ title: "No proof available", description: "Proof has not been uploaded for this booking yet.", variant: "destructive" });
+    }
+  };
+
   const createService = useMutation({
     mutationFn: (data: any) => apiRequest("POST", "/api/services", data),
     onSuccess: () => {
@@ -139,6 +188,17 @@ export default function DashboardPage() {
       toast({ title: "Service listed! 🎉", description: "Your new service is now live on SkillServ." });
     },
     onError: (e: any) => toast({ title: "Failed to create service", description: e.message, variant: "destructive" }),
+  });
+
+  const promoteService = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", "/api/promotions", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/providers", user.id, "meta"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/services"] });
+      toast({ title: "Promotion activated! 🚀", description: "Your services are now being promoted." });
+      setSelectedPromo(null);
+    },
+    onError: (e: any) => toast({ title: "Failed to activate promotion", description: e.message, variant: "destructive" }),
   });
 
   const handleCreateService = (e: FormEvent) => {
@@ -167,7 +227,10 @@ export default function DashboardPage() {
   const navItems = [
     { id: "overview", label: t.dashboard.overview, icon: LayoutDashboard },
     { id: "bookings", label: t.dashboard.bookings, icon: Calendar },
-    ...(user.role === "provider" ? [{ id: "services", label: t.dashboard.myServices, icon: Package }] : []),
+    ...(user.role === "provider" ? [
+      { id: "services", label: t.dashboard.myServices, icon: Package },
+      { id: "promote", label: "Promote", icon: TrendingUp }
+    ] : []),
   ];
 
   const statCards = [
@@ -283,16 +346,102 @@ export default function DashboardPage() {
                   <div className="bg-[#F6F7C4] border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h3 className="font-display font-black text-[#111827] text-lg">{t.dashboard.growBusiness}</h3>
-                        <p className="text-[#6B7280] text-sm mt-1">{t.dashboard.addMoreServices}</p>
+                        <h3 className="font-display font-black text-[#111827] text-lg">Promote Your Services</h3>
+                        <p className="text-[#6B7280] text-sm mt-1">Get more customers by appearing at the top of search results.</p>
                       </div>
-                      <button onClick={() => { setActiveTab("services"); setShowAddService(true); }} className="px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all flex items-center gap-2 text-sm">
-                        <Plus className="w-4 h-4" />
-                        {t.dashboard.addService}
+                      <button onClick={() => { setActiveTab("promote"); }} className="px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all flex items-center gap-2 text-sm">
+                        <TrendingUp className="w-4 h-4" />
+                        Promote Now
                       </button>
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Promote tab (provider only) */}
+            {activeTab === "promote" && user.role === "provider" && (
+              <div className="space-y-6">
+                <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
+                  <h2 className="font-display font-black text-[#111827] text-xl mb-4">Service Promotion</h2>
+                  
+                  {providerMeta?.isPromoted ? (
+                    <div className="bg-[#F0FDF4] border-2 border-[#22C55E] rounded-xl p-4 mb-6">
+                      <div className="flex items-center gap-2 text-[#166534] font-bold">
+                        <CheckCircle className="w-5 h-5" />
+                        Active {providerMeta.promotionLevel.charAt(0).toUpperCase() + providerMeta.promotionLevel.slice(1)} Promotion
+                      </div>
+                      <p className="text-[#166534] text-sm mt-1">
+                        Your services are currently being promoted. Expiry: {new Date(providerMeta.promotionExpiry!).toLocaleDateString()}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[#6B7280] mb-6">Boost your visibility and reach more customers by promoting your services.</p>
+                  )}
+
+                  <div className="grid md:grid-cols-3 gap-6">
+                    {[
+                      { level: "basic", days: 3, price: 500, desc: "Appears above non-promoted listings" },
+                      { level: "featured", days: 15, price: 1500, desc: "Appears above Basic promotions" },
+                      { level: "premium", days: 30, price: 3000, desc: "Appears at the very top" },
+                    ].map((plan) => (
+                      <div key={plan.level} className={`border-2 rounded-2xl p-5 flex flex-col transition-all ${selectedPromo === plan.level ? "border-[#FF6A00] bg-[#FFF7ED]" : "border-[#E5E7EB] hover:border-[#111827]"}`}>
+                        <div className="font-display font-black text-lg capitalize">{plan.level}</div>
+                        <div className="text-2xl font-black text-[#111827] mt-1">{formatPKR(plan.price)}</div>
+                        <div className="text-sm text-[#6B7280] font-medium mt-1">{plan.days} Days</div>
+                        <p className="text-sm mt-4 text-[#4B5563] flex-1">{plan.desc}</p>
+                        <button 
+                          onClick={() => setSelectedPromo(plan.level)}
+                          className={`mt-6 w-full py-2.5 font-bold rounded-xl border-2 transition-all ${selectedPromo === plan.level ? "bg-[#FF6A00] text-white border-[#111827]" : "bg-white text-[#111827] border-[#111827] shadow-skill-sm hover:shadow-skill-hover"}`}
+                        >
+                          {selectedPromo === plan.level ? "Selected" : "Select Plan"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {selectedPromo && (
+                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-8 pt-8 border-t-2 border-[#E5E7EB]">
+                      <h3 className="font-display font-black text-[#111827] text-lg mb-4">Payment Method</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                        {[
+                          { id: "online", label: "Online Payment", desc: "Coming soon", disabled: true },
+                          { id: "cash", label: "Cash Payment", desc: "Pay via collector" },
+                          { id: "bank", label: "Bank Transfer", desc: "Transfer to HBL/Meezan" },
+                        ].map((method) => (
+                          <button
+                            key={method.id}
+                            disabled={method.disabled}
+                            onClick={() => setPromoPaymentMethod(method.id)}
+                            className={`p-4 border-2 rounded-xl text-left transition-all ${method.disabled ? "opacity-50 cursor-not-allowed" : promoPaymentMethod === method.id ? "border-[#FF6A00] bg-[#FFF7ED]" : "border-[#E5E7EB] hover:border-[#111827]"}`}
+                          >
+                            <div className="font-bold text-sm">{method.label}</div>
+                            <div className="text-xs text-[#6B7280] mt-1">{method.desc}</div>
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          const plan = [{ level: "basic", days: 3, price: 500 }, { level: "featured", days: 15, price: 1500 }, { level: "premium", days: 30, price: 3000 }].find(p => p.level === selectedPromo);
+                          if (plan) {
+                            promoteService.mutate({
+                              providerId: user.id,
+                              level: plan.level,
+                              days: plan.days,
+                              amountPaid: plan.price,
+                              paymentMethod: promoPaymentMethod
+                            });
+                          }
+                        }}
+                        disabled={promoteService.isPending}
+                        className="w-full py-4 bg-[#111827] text-white font-black text-lg rounded-2xl shadow-skill hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+                      >
+                        {promoteService.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Activate Promotion Now"}
+                      </button>
+                    </motion.div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -323,7 +472,18 @@ export default function DashboardPage() {
                               <span>📅 {b.scheduledDate} at {b.scheduledTime}</span>
                               {b.address && <span>📍 {b.address}</span>}
                               <span className="font-bold text-[#111827]">{formatPKR(b.totalPrice)}</span>
+                              {b.paymentMethod && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#EAF7FF] border border-[#3B82F6] rounded-full text-[10px] font-bold text-[#3B82F6] uppercase">
+                                  {b.paymentMethod.replace("_", " ")}
+                                </span>
+                              )}
                             </div>
+                            {b.paymentMethod === "bank_transfer" && (
+                              <div className="mt-2 p-2 bg-blue-50 border border-blue-100 rounded-lg text-[10px] text-blue-700">
+                                <p className="font-bold uppercase mb-0.5">Bank Details for Payment:</p>
+                                <p>HBL Bank · SkillServ Pakistan · PK72HABB00123456789012</p>
+                              </div>
+                            )}
                             {b.notes && <p className="text-sm text-[#6B7280] mt-2 italic">"{b.notes}"</p>}
                           </div>
                           <div className="flex items-center gap-3 flex-wrap">
@@ -335,7 +495,13 @@ export default function DashboardPage() {
                               </div>
                             )}
                             {user.role === "provider" && b.status === "accepted" && (
-                              <button onClick={() => updateStatus.mutate({ id: b.id, status: "completed" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#111827] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">{t.dashboard.markComplete}</button>
+                              <button onClick={() => setSelectedBookingForProof(b)} className="px-3 py-1.5 bg-[#111827] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all">{t.dashboard.markComplete}</button>
+                            )}
+                            {b.status === "completed" && (
+                              <button onClick={() => fetchProof(b.id)} className="px-3 py-1.5 bg-white text-[#111827] text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all flex items-center gap-1.5">
+                                <FileCheck className="w-3.5 h-3.5" />
+                                View Proof
+                              </button>
                             )}
                           </div>
                         </div>
@@ -554,6 +720,131 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Proof Submission Modal */}
+      <Dialog open={!!selectedBookingForProof} onOpenChange={(open) => !open && setSelectedBookingForProof(null)}>
+        <DialogContent className="sm:max-w-[500px] border-2 border-[#111827] rounded-[24px] p-0 overflow-hidden">
+          <div className="bg-[#111827] px-6 py-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#FF6A00] flex items-center justify-center">
+              <Camera className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <DialogTitle className="text-white font-display font-black text-xl">Job Completion Proof</DialogTitle>
+              <DialogDescription className="text-white/60 text-xs">Please upload photos of the work completed.</DialogDescription>
+            </div>
+          </div>
+          
+          <div className="p-6 space-y-5">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="beforePhoto" className="text-sm font-bold text-[#111827]">Before Photo URL (Required)</Label>
+                <div className="relative">
+                  <Input 
+                    id="beforePhoto" 
+                    placeholder="https://example.com/before.jpg" 
+                    value={proofForm.beforePhotoUrl}
+                    onChange={(e) => setProofForm(prev => ({ ...prev, beforePhotoUrl: e.target.value }))}
+                    className="border-2 border-[#111827] rounded-xl pl-10 focus:ring-[#FF6A00] focus:border-[#FF6A00]"
+                  />
+                  <Image className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="afterPhoto" className="text-sm font-bold text-[#111827]">After Photo URL (Required)</Label>
+                <div className="relative">
+                  <Input 
+                    id="afterPhoto" 
+                    placeholder="https://example.com/after.jpg" 
+                    value={proofForm.afterPhotoUrl}
+                    onChange={(e) => setProofForm(prev => ({ ...prev, afterPhotoUrl: e.target.value }))}
+                    className="border-2 border-[#111827] rounded-xl pl-10 focus:ring-[#FF6A00] focus:border-[#FF6A00]"
+                  />
+                  <Image className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="description" className="text-sm font-bold text-[#111827]">Short Description</Label>
+                <Textarea 
+                  id="description" 
+                  placeholder="Describe the work done..." 
+                  value={proofForm.description}
+                  onChange={(e) => setProofForm(prev => ({ ...prev, description: e.target.value }))}
+                  className="border-2 border-[#111827] rounded-xl min-h-[100px] focus:ring-[#FF6A00] focus:border-[#FF6A00] resize-none"
+                />
+              </div>
+            </div>
+
+            <Button 
+              onClick={() => submitProof.mutate({ id: selectedBookingForProof?.id, data: proofForm })}
+              disabled={submitProof.isPending || !proofForm.beforePhotoUrl || !proofForm.afterPhotoUrl}
+              className="w-full py-6 bg-[#FF6A00] hover:bg-[#FF6A00]/90 text-white font-black text-base border-2 border-[#111827] rounded-xl shadow-[0_4px_0_#111827] active:shadow-none active:translate-y-1 transition-all flex items-center justify-center gap-2"
+            >
+              {submitProof.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
+              Submit Proof & Complete Job
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Proof Modal */}
+      <Dialog open={!!viewingProof} onOpenChange={(open) => !open && setViewingProof(null)}>
+        <DialogContent className="sm:max-w-[600px] border-2 border-[#111827] rounded-[24px] p-0 overflow-hidden">
+          <div className="bg-[#22C55E] px-6 py-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center">
+              <FileCheck className="w-5 h-5 text-[#22C55E]" />
+            </div>
+            <div>
+              <DialogTitle className="text-white font-display font-black text-xl">Job Completion Proof</DialogTitle>
+              <DialogDescription className="text-white/80 text-xs text-balance">Verified photos for booking #{viewingProof?.bookingId?.slice(0, 8)}</DialogDescription>
+            </div>
+          </div>
+          
+          <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <p className="text-xs font-black text-[#6B7280] uppercase tracking-wider">Before</p>
+                <div className="aspect-square rounded-2xl border-2 border-[#111827] overflow-hidden bg-[#F3F4F6]">
+                  {viewingProof?.beforePhotoUrl ? (
+                    <img src={viewingProof.beforePhotoUrl} alt="Before" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-[#9CA3AF]">No photo</div>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-black text-[#6B7280] uppercase tracking-wider">After</p>
+                <div className="aspect-square rounded-2xl border-2 border-[#111827] overflow-hidden bg-[#F3F4F6]">
+                  {viewingProof?.afterPhotoUrl ? (
+                    <img src={viewingProof.afterPhotoUrl} alt="After" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-[#9CA3AF]">No photo</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[#F9FAFB] border-2 border-[#E5E7EB] rounded-2xl p-4">
+              <p className="text-xs font-black text-[#6B7280] uppercase tracking-wider mb-2">Completion Details</p>
+              <p className="text-[#111827] font-medium leading-relaxed">
+                {viewingProof?.videoUrl || "No details provided."}
+              </p>
+              <div className="mt-4 pt-4 border-t border-[#E5E7EB] flex items-center justify-between text-[10px] font-bold text-[#9CA3AF]">
+                <span>COMPLETED ON</span>
+                <span>{viewingProof?.createdAt ? new Date(viewingProof.createdAt).toLocaleDateString() : "N/A"}</span>
+              </div>
+            </div>
+
+            <Button 
+              onClick={() => setViewingProof(null)}
+              className="w-full py-4 bg-white hover:bg-[#F9FAFB] text-[#111827] font-black border-2 border-[#111827] rounded-xl shadow-[0_3px_0_#111827] active:shadow-none active:translate-y-[2px] transition-all"
+            >
+              Close
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

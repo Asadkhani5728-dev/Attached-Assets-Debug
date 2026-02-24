@@ -30,17 +30,30 @@ SkillServ uses a distinctive bold, flat design with:
 
 - **Role-based auth**: Customers and providers with separate dashboards
 - **Email verification**: Gmail-based 6-digit code verification on signup
-- **Service browsing**: Filter by category, price, search text, rating
+- **Service browsing**: Filter by category, price, search text, rating, city
 - **Booking system**: Customers book services, providers accept/complete/cancel
 - **Reviews**: Customers can review services after booking
 - **Provider dashboard**: Service creation form, booking management
-- **Post-booking redirect**: After booking, customers are sent to dashboard
 - **PKR currency**: All prices displayed in Pakistani Rupees (PKR)
 - **Custom categories**: Providers can enter any category name when listing a service
-- **Urdu/English toggle**: Language switcher in the navigation bar with full translations
-  - `client/src/lib/i18n.ts` — Translation strings for EN and UR
-  - `client/src/lib/language.tsx` — LanguageProvider context and `formatPKR()` utility
-  - Language choice persisted in localStorage, RTL layout applied when Urdu selected
+- **Urdu/English toggle**: Language switcher with full translations and RTL support
+- **Location-based search**: City filter dropdown (Pakistani cities), match score on cards
+- **Smart Match Score**: Computed from rating + completion rate (0–100%), shown on service cards
+- **Provider registration fee**: PKR 3,000 fee + ID document upload before activation
+- **Admin approval system**: Pending providers queue in admin panel (approve/reject)
+- **ID verification**: Document URL + selfie upload step during provider registration
+- **Job completion proof**: Provider must submit before/after photos before marking complete
+- **Payment options**: Cash on Service (10% commission tracked), Bank Transfer (HBL details), Online (placeholder)
+- **Commission tracking**: Admin view of all cash bookings with mark-paid functionality
+- **Provider promotion**: Basic/Featured/Premium promotion tiers (3/15/30 days), "Sponsored" badge on cards
+- **Search ranking**: Promoted → Match Score → Rating priority order
+
+## Extended Storage Architecture
+
+New data (provider metadata, job proofs, promotions) is managed by `server/platform-data.ts`:
+- Attempts to use Supabase tables on startup (graceful in-memory fallback if tables don't exist)
+- Migration SQL available at `GET /api/admin/run-migrations` or `supabase/migrations.sql`
+- Run the migration SQL in Supabase SQL editor for persistent storage of extended features
 
 ## Supabase Schema Notes (important workarounds)
 

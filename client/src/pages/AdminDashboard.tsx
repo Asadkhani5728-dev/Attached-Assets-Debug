@@ -3,9 +3,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, Wrench, TrendingUp, ChevronDown } from "lucide-react";
+import { Shield, Users, Wrench, TrendingUp, ChevronDown, CheckCircle, XCircle, DollarSign, FileText, Eye } from "lucide-react";
 import { useState } from "react";
 import { Navigation } from "@/components/Navigation";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 
 interface AdminUser {
   id: string;
@@ -14,6 +16,27 @@ interface AdminUser {
   role: string;
   verified: boolean;
   createdAt: string;
+}
+
+interface PendingProvider extends AdminUser {
+  meta: {
+    verificationStatus: string;
+    documentUrl: string | null;
+    selfieUrl: string | null;
+  } | null;
+}
+
+interface CommissionBooking {
+  id: string;
+  serviceId: string;
+  customerId: string;
+  providerId: string;
+  totalPrice: number;
+  commissionAmount: number;
+  commissionStatus: string;
+  customerName: string;
+  providerName: string;
+  scheduledDate: string;
 }
 
 interface AdminStats {
@@ -52,7 +75,9 @@ export default function AdminDashboard() {
   }
 
   const { data: stats } = useQuery<AdminStats>({ queryKey: ["/api/admin/stats"] });
-  const { data: users = [], isLoading } = useQuery<AdminUser[]>({ queryKey: ["/api/admin/users"] });
+  const { data: users = [], isLoading: usersLoading } = useQuery<AdminUser[]>({ queryKey: ["/api/admin/users"] });
+  const { data: pendingProviders = [], isLoading: pendingLoading } = useQuery<PendingProvider[]>({ queryKey: ["/api/admin/pending-providers"] });
+  const { data: commissions = [], isLoading: commissionsLoading } = useQuery<CommissionBooking[]>({ queryKey: ["/api/admin/commissions"] });
 
   const roleMutation = useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) =>
@@ -63,6 +88,34 @@ export default function AdminDashboard() {
       toast({ title: "Role updated successfully" });
     },
     onError: () => toast({ title: "Failed to update role", variant: "destructive" }),
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/providers/${id}/approve`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/admin/pending-providers"] });
+      qc.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "Provider approved" });
+    },
+    onError: (e: any) => toast({ title: "Approval failed", description: e.message, variant: "destructive" }),
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/providers/${id}/reject`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/admin/pending-providers"] });
+      toast({ title: "Provider rejected" });
+    },
+    onError: (e: any) => toast({ title: "Rejection failed", description: e.message, variant: "destructive" }),
+  });
+
+  const commissionMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/commissions/${id}/mark-paid`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/admin/commissions"] });
+      toast({ title: "Commission marked as paid" });
+    },
+    onError: (e: any) => toast({ title: "Failed to update commission", description: e.message, variant: "destructive" }),
   });
 
   const filtered = users.filter(u =>
@@ -102,81 +155,238 @@ export default function AdminDashboard() {
           ))}
         </div>
 
-        <div className="bg-white rounded-2xl border-2 border-[#111827] shadow-[0_4px_0_#111827] overflow-hidden">
-          <div className="flex items-center justify-between px-6 py-4 border-b-2 border-[#111827]">
-            <h2 className="text-lg font-bold text-[#111827]">All Users</h2>
-            <input
-              data-testid="input-admin-search"
-              type="text"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search users..."
-              className="px-3 py-1.5 border-2 border-[#111827] rounded-xl text-sm focus:outline-none focus:border-[#FF6A00] transition-colors"
-            />
-          </div>
+        <Tabs defaultValue="users" className="space-y-6">
+          <TabsList className="bg-white border-2 border-[#111827] p-1 h-auto gap-1">
+            <TabsTrigger value="users" className="data-[state=active]:bg-[#FF6A00] data-[state=active]:text-white font-bold px-4 py-2 rounded-lg">
+              All Users
+            </TabsTrigger>
+            <TabsTrigger value="pending" className="data-[state=active]:bg-[#FF6A00] data-[state=active]:text-white font-bold px-4 py-2 rounded-lg">
+              Pending Providers
+            </TabsTrigger>
+            <TabsTrigger value="commissions" className="data-[state=active]:bg-[#FF6A00] data-[state=active]:text-white font-bold px-4 py-2 rounded-lg">
+              Commissions
+            </TabsTrigger>
+          </TabsList>
 
-          {isLoading ? (
-            <div className="p-10 text-center text-[#6B7280]">Loading users...</div>
-          ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-[#6B7280]">No users found.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB]">
-                    <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Name</th>
-                    <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Email</th>
-                    <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Role</th>
-                    <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Status</th>
-                    <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Change Role</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F3F4F6]">
-                  {filtered.map((u) => (
-                    <tr key={u.id} data-testid={`row-user-${u.id}`} className="hover:bg-[#F9FAFB] transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-[#FF6A00] flex items-center justify-center text-white text-sm font-bold border border-[#111827]">
-                            {u.fullName.charAt(0).toUpperCase()}
-                          </div>
-                          <span className="font-semibold text-[#111827] text-sm">{u.fullName}</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-[#6B7280]">{u.email}</td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold border ${ROLE_COLORS[u.role] ?? "bg-gray-100 text-gray-700 border-gray-200"}`}>
-                          {u.role}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${u.verified ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"}`}>
-                          {u.verified ? "Active" : "Pending"}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="relative inline-block">
-                          <select
-                            data-testid={`select-role-${u.id}`}
-                            value={u.role}
-                            onChange={e => roleMutation.mutate({ id: u.id, role: e.target.value })}
-                            disabled={roleMutation.isPending}
-                            className="appearance-none pl-3 pr-8 py-1.5 border-2 border-[#111827] rounded-xl text-sm font-medium focus:outline-none focus:border-[#FF6A00] transition-colors bg-white cursor-pointer disabled:opacity-60"
-                          >
-                            <option value="customer">Customer</option>
-                            <option value="provider">Provider</option>
-                            <option value="admin">Admin</option>
-                          </select>
-                          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#6B7280] pointer-events-none" />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <TabsContent value="users">
+            <div className="bg-white rounded-2xl border-2 border-[#111827] shadow-[0_4px_0_#111827] overflow-hidden">
+              <div className="flex items-center justify-between px-6 py-4 border-b-2 border-[#111827]">
+                <h2 className="text-lg font-bold text-[#111827]">All Users</h2>
+                <input
+                  data-testid="input-admin-search"
+                  type="text"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Search users..."
+                  className="px-3 py-1.5 border-2 border-[#111827] rounded-xl text-sm focus:outline-none focus:border-[#FF6A00] transition-colors"
+                />
+              </div>
+
+              {usersLoading ? (
+                <div className="p-10 text-center text-[#6B7280]">Loading users...</div>
+              ) : filtered.length === 0 ? (
+                <div className="p-10 text-center text-[#6B7280]">No users found.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB]">
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Name</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Email</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Role</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Status</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Change Role</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F3F4F6]">
+                      {filtered.map((u) => (
+                        <tr key={u.id} data-testid={`row-user-${u.id}`} className="hover:bg-[#F9FAFB] transition-colors">
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-[#FF6A00] flex items-center justify-center text-white text-sm font-bold border border-[#111827]">
+                                {u.fullName.charAt(0).toUpperCase()}
+                              </div>
+                              <span className="font-semibold text-[#111827] text-sm">{u.fullName}</span>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 text-sm text-[#6B7280]">{u.email}</td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold border ${ROLE_COLORS[u.role] ?? "bg-gray-100 text-gray-700 border-gray-200"}`}>
+                              {u.role}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${u.verified ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"}`}>
+                              {u.verified ? "Active" : "Pending"}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="relative inline-block">
+                              <select
+                                data-testid={`select-role-${u.id}`}
+                                value={u.role}
+                                onChange={e => roleMutation.mutate({ id: u.id, role: e.target.value })}
+                                disabled={roleMutation.isPending}
+                                className="appearance-none pl-3 pr-8 py-1.5 border-2 border-[#111827] rounded-xl text-sm font-medium focus:outline-none focus:border-[#FF6A00] transition-colors bg-white cursor-pointer disabled:opacity-60"
+                              >
+                                <option value="customer">Customer</option>
+                                <option value="provider">Provider</option>
+                                <option value="admin">Admin</option>
+                              </select>
+                              <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#6B7280] pointer-events-none" />
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </div>
+          </TabsContent>
+
+          <TabsContent value="pending">
+            <div className="bg-white rounded-2xl border-2 border-[#111827] shadow-[0_4px_0_#111827] overflow-hidden">
+              <div className="px-6 py-4 border-b-2 border-[#111827]">
+                <h2 className="text-lg font-bold text-[#111827]">Pending Approvals</h2>
+              </div>
+              {pendingLoading ? (
+                <div className="p-10 text-center text-[#6B7280]">Loading...</div>
+              ) : pendingProviders.length === 0 ? (
+                <div className="p-10 text-center text-[#6B7280]">No pending approvals.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB]">
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Provider</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Documents</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Status</th>
+                        <th className="text-right px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F3F4F6]">
+                      {pendingProviders.map((p) => (
+                        <tr key={p.id} className="hover:bg-[#F9FAFB] transition-colors">
+                          <td className="px-6 py-4">
+                            <div className="flex flex-col">
+                              <span className="font-bold text-[#111827]">{p.fullName}</span>
+                              <span className="text-xs text-[#6B7280]">{p.email}</span>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="flex gap-2">
+                              {p.meta?.documentUrl ? (
+                                <a href={p.meta.documentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-[#FF6A00] hover:underline">
+                                  <FileText className="w-3.5 h-3.5" /> ID Card
+                                </a>
+                              ) : <span className="text-xs text-[#6B7280]">No ID</span>}
+                              {p.meta?.selfieUrl ? (
+                                <a href={p.meta.selfieUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-[#FF6A00] hover:underline">
+                                  <Eye className="w-3.5 h-3.5" /> Selfie
+                                </a>
+                              ) : <span className="text-xs text-[#6B7280]">No Selfie</span>}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-bold bg-yellow-100 text-yellow-700">
+                              {p.meta?.verificationStatus || "Pending"}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => approveMutation.mutate(p.id)}
+                                disabled={approveMutation.isPending}
+                                className="border-2 border-[#111827] hover:bg-green-50 hover:text-green-700 h-8"
+                              >
+                                <CheckCircle className="w-4 h-4 mr-1" /> Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => rejectMutation.mutate(p.id)}
+                                disabled={rejectMutation.isPending}
+                                className="border-2 border-[#111827] hover:bg-red-50 hover:text-red-700 h-8"
+                              >
+                                <XCircle className="w-4 h-4 mr-1" /> Reject
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="commissions">
+            <div className="bg-white rounded-2xl border-2 border-[#111827] shadow-[0_4px_0_#111827] overflow-hidden">
+              <div className="px-6 py-4 border-b-2 border-[#111827]">
+                <h2 className="text-lg font-bold text-[#111827]">Commission Tracking (Cash)</h2>
+              </div>
+              {commissionsLoading ? (
+                <div className="p-10 text-center text-[#6B7280]">Loading...</div>
+              ) : commissions.length === 0 ? (
+                <div className="p-10 text-center text-[#6B7280]">No cash commissions found.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB]">
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Provider</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Amount</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Commission</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Status</th>
+                        <th className="text-right px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F3F4F6]">
+                      {commissions.map((c) => (
+                        <tr key={c.id} className="hover:bg-[#F9FAFB] transition-colors">
+                          <td className="px-6 py-4">
+                            <div className="flex flex-col">
+                              <span className="font-bold text-[#111827]">{c.providerName}</span>
+                              <span className="text-xs text-[#6B7280]">Customer: {c.customerName}</span>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 text-sm font-bold text-[#111827]">
+                            PKR {c.totalPrice.toLocaleString()}
+                          </td>
+                          <td className="px-6 py-4 text-sm font-bold text-[#FF6A00]">
+                            PKR {c.commissionAmount.toLocaleString()}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${c.commissionStatus === "paid" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
+                              {c.commissionStatus === "paid" ? "Paid" : "Unpaid"}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            {c.commissionStatus !== "paid" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => commissionMutation.mutate(c.id)}
+                                disabled={commissionMutation.isPending}
+                                className="border-2 border-[#111827] hover:bg-[#FF6A00] hover:text-white h-8"
+                              >
+                                <DollarSign className="w-4 h-4 mr-1" /> Mark Paid
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+        </Tabs>      </div>
     </div>
   );
 }
