@@ -233,6 +233,37 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (e: any) { res.status(400).json({ message: e.message }); }
   });
 
+  // ─── Admin ────────────────────────────────────────────────────────────────
+
+  app.get("/api/admin/users", async (req, res) => {
+    try {
+      const users = await storage.getAllUsers();
+      res.json(users.map(u => ({ id: u.id, fullName: u.fullName, email: u.email, role: u.role, verified: u.verified, createdAt: u.createdAt })));
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.patch("/api/admin/users/:id/role", async (req, res) => {
+    try {
+      const { role } = req.body;
+      if (!["customer", "provider", "admin"].includes(role)) return res.status(400).json({ message: "Invalid role" });
+      const user = await storage.updateUser(req.params.id, { role });
+      if (!user) return res.status(404).json({ message: "User not found" });
+      res.json({ id: user.id, role: user.role });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.get("/api/admin/stats", async (req, res) => {
+    try {
+      const [users, services] = await Promise.all([storage.getAllUsers(), storage.getServices()]);
+      res.json({
+        totalUsers: users.length,
+        totalProviders: users.filter(u => u.role === "provider" || u.role === "admin").length,
+        totalCustomers: users.filter(u => u.role === "customer").length,
+        totalServices: services.length,
+      });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
   // ─── Dashboard ────────────────────────────────────────────────────────────
 
   app.get("/api/dashboard/stats", async (req, res) => {

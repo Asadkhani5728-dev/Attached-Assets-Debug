@@ -12,6 +12,7 @@ import BrowseServicesPage from "@/pages/BrowseServices";
 import ServiceDetailPage from "@/pages/ServiceDetail";
 import DashboardPage from "@/pages/Dashboard";
 import ProviderProfilePage from "@/pages/ProviderProfile";
+import AdminDashboard from "@/pages/AdminDashboard";
 import NotFound from "@/pages/not-found";
 
 type AuthUser = Omit<User, "password">;
@@ -33,6 +34,7 @@ function Router() {
       <Route path="/services/:id" component={ServiceDetailPage} />
       <Route path="/dashboard" component={DashboardPage} />
       <Route path="/providers/:id" component={ProviderProfilePage} />
+      <Route path="/admin" component={AdminDashboard} />
       <Route component={NotFound} />
     </Switch>
   );

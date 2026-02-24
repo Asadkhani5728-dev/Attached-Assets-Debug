@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { Wrench, Menu, X, LayoutDashboard, LogOut, User, Search } from "lucide-react";
+import { Wrench, Menu, X, LayoutDashboard, LogOut, User, Search, Shield } from "lucide-react";
 import { useAuth } from "@/App";
 import { AuthModal } from "./AuthModal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -86,6 +86,12 @@ export function Navigation({ transparent = false }: NavigationProps) {
                       <LayoutDashboard className="w-4 h-4 mr-2" />
                       {t.nav.dashboard}
                     </DropdownMenuItem>
+                    {user?.role === "admin" && (
+                      <DropdownMenuItem onClick={() => navigate("/admin")} className="cursor-pointer font-medium text-red-600">
+                        <Shield className="w-4 h-4 mr-2" />
+                        Admin Panel
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={logout} className="cursor-pointer font-medium text-[#FF6A00]">
                       <LogOut className="w-4 h-4 mr-2" />
@@ -127,6 +133,11 @@ export function Navigation({ transparent = false }: NavigationProps) {
             {user ? (
               <>
                 <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="block py-2 font-semibold text-[#111827]">{t.nav.dashboard}</Link>
+                {user?.role === "admin" && (
+                  <Link href="/admin" onClick={() => setMobileOpen(false)} className="block py-2 font-semibold text-red-600 flex items-center gap-2">
+                    <Shield className="w-4 h-4" /> Admin Panel
+                  </Link>
+                )}
                 <button onClick={() => { logout(); setMobileOpen(false); }} className="block py-2 font-semibold text-[#FF6A00]">{t.nav.signout}</button>
               </>
             ) : (

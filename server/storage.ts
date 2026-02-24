@@ -7,6 +7,7 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, data: Partial<User>): Promise<User | undefined>;
+  getAllUsers(): Promise<User[]>;
 
   getServices(filters?: { category?: string; search?: string; minPrice?: number; maxPrice?: number; minRating?: number }): Promise<Service[]>;
   getService(id: string): Promise<Service | undefined>;
@@ -27,5 +28,6 @@ export interface IStorage {
 
 const supabaseStorage = new SupabaseStorage();
 supabaseStorage.seed().catch(err => console.error("Seed error:", err));
+supabaseStorage.ensureAdmin().catch(err => console.error("Admin init error:", err));
 
 export const storage: IStorage = supabaseStorage;

@@ -5,14 +5,20 @@ import type { IStorage } from "./storage";
 
 // ─── Mappers: Supabase columns → App types ───────────────────────────────────
 
-function mapProfile(row: any): User {
+function mapProfile(row: any, decodedRole?: string): User {
+  let role: string;
+  if (decodedRole === "admin") {
+    role = "admin";
+  } else {
+    role = row.is_provider ? "provider" : "customer";
+  }
   return {
     id: row.id,
     username: row.email?.split("@")[0] ?? row.id,
     password: row.password ?? "hashed",
     fullName: row.full_name ?? "",
     email: row.email ?? "",
-    role: row.is_provider ? "provider" : "customer",
+    role,
     avatar: row.avatar_url ?? null,
     bio: row.bio ?? null,
     location: row.location ?? null,
@@ -108,16 +114,20 @@ function mapReview(row: any): Review {
 // store password in the display_name field as "username:::password" temporarily
 // This is for demo purposes only (not production-grade auth).
 
-function encodeCredentials(username: string, password: string): string {
-  return `${username}:::${password}`;
+function encodeCredentials(username: string, password: string, role?: string): string {
+  const base = `${username}:::${password}`;
+  return role === "admin" ? `${base}:::admin` : base;
 }
 
-function decodeCredentials(displayName: string | null): { username: string; password: string } {
+function decodeCredentials(displayName: string | null): { username: string; password: string; role?: string } {
   if (!displayName || !displayName.includes(":::")) {
     return { username: displayName ?? "", password: "" };
   }
-  const [username, password] = displayName.split(":::");
-  return { username, password };
+  const parts = displayName.split(":::");
+  const username = parts[0];
+  const password = parts[1] ?? "";
+  const role = parts[2] === "admin" ? "admin" : undefined;
+  return { username, password, role };
 }
 
 // ─── Storage Implementation ───────────────────────────────────────────────────
@@ -128,34 +138,35 @@ export class SupabaseStorage implements IStorage {
     const { data, error } = await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
     if (error) throw error;
     if (!data) return undefined;
-    const { username, password } = decodeCredentials(data.display_name);
-    return { ...mapProfile(data), username, password };
+    const { username, password, role } = decodeCredentials(data.display_name);
+    return { ...mapProfile(data, role), username, password };
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
     const { data, error } = await supabase.from("profiles").select("*").like("display_name", `${username}:::%`).maybeSingle();
     if (error) throw error;
     if (!data) return undefined;
-    const { username: u, password } = decodeCredentials(data.display_name);
-    return { ...mapProfile(data), username: u, password };
+    const { username: u, password, role } = decodeCredentials(data.display_name);
+    return { ...mapProfile(data, role), username: u, password };
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
     const { data, error } = await supabase.from("profiles").select("*").eq("email", email).maybeSingle();
     if (error) throw error;
     if (!data) return undefined;
-    const { username, password } = decodeCredentials(data.display_name);
-    return { ...mapProfile(data), username, password };
+    const { username, password, role } = decodeCredentials(data.display_name);
+    return { ...mapProfile(data, role), username, password };
   }
 
   async createUser(data: InsertUser): Promise<User> {
+    const isAdmin = data.role === "admin";
     const row = {
       id: randomUUID(),
       email: data.email,
       full_name: data.fullName,
-      display_name: encodeCredentials(data.username, data.password),
+      display_name: encodeCredentials(data.username, data.password, data.role),
       phone: data.phone ?? null,
-      is_provider: data.role === "provider",
+      is_provider: isAdmin ? true : data.role === "provider",
       bio: data.bio ?? null,
       rating: 0,
       total_reviews: 0,
@@ -163,7 +174,7 @@ export class SupabaseStorage implements IStorage {
     };
     const { data: created, error } = await supabase.from("profiles").insert(row).select().single();
     if (error) throw error;
-    return { ...mapProfile(created), username: data.username, password: data.password };
+    return { ...mapProfile(created, isAdmin ? "admin" : undefined), username: data.username, password: data.password };
   }
 
   async updateUser(id: string, updates: Partial<User>): Promise<User | undefined> {
@@ -178,13 +189,26 @@ export class SupabaseStorage implements IStorage {
     if (updates.rating !== undefined) row.rating = updates.rating;
     if (updates.reviewCount !== undefined) row.total_reviews = updates.reviewCount;
     if (updates.verified !== undefined) row.is_active = updates.verified;
-    if (updates.role !== undefined) row.is_provider = updates.role === "provider";
+    if (updates.role !== undefined) {
+      row.is_provider = updates.role === "provider" || updates.role === "admin";
+      const creds = decodeCredentials(existing.username + ":::" + existing.password + (existing.role === "admin" ? ":::admin" : ""));
+      row.display_name = encodeCredentials(existing.username, existing.password, updates.role);
+    }
 
     const { data, error } = await supabase.from("profiles").update(row).eq("id", id).select().maybeSingle();
     if (error) throw error;
     if (!data) return undefined;
-    const { username, password } = decodeCredentials(data.display_name);
-    return { ...mapProfile(data), username, password };
+    const { username, password, role } = decodeCredentials(data.display_name);
+    return { ...mapProfile(data, role), username, password };
+  }
+
+  async getAllUsers(): Promise<User[]> {
+    const { data, error } = await supabase.from("profiles").select("*").order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((row: any) => {
+      const { username, password, role } = decodeCredentials(row.display_name);
+      return { ...mapProfile(row, role), username, password };
+    });
   }
 
   async getServices(filters?: { category?: string; search?: string; minPrice?: number; maxPrice?: number; minRating?: number }): Promise<Service[]> {
@@ -469,5 +493,35 @@ export class SupabaseStorage implements IStorage {
     }
 
     console.log("Supabase seed completed successfully");
+  }
+
+  async ensureAdmin() {
+    const adminEmail = "musakhani5728@gmail.com";
+    const { data: existing } = await supabase.from("profiles").select("id, display_name").eq("email", adminEmail).maybeSingle();
+    if (existing) {
+      const { role } = decodeCredentials(existing.display_name);
+      if (role !== "admin") {
+        const { username, password } = decodeCredentials(existing.display_name);
+        await supabase.from("profiles").update({
+          display_name: encodeCredentials(username || "musakhani", password || "Admin@123", "admin"),
+          is_provider: true,
+          is_active: true,
+        }).eq("id", existing.id);
+        console.log("Admin role granted to existing account:", adminEmail);
+      }
+      return;
+    }
+    const adminId = randomUUID();
+    await supabase.from("profiles").insert({
+      id: adminId,
+      email: adminEmail,
+      full_name: "Musa Khani",
+      display_name: encodeCredentials("musakhani", "Admin@123", "admin"),
+      is_provider: true,
+      is_active: true,
+      rating: 0,
+      total_reviews: 0,
+    });
+    console.log("Admin account created:", adminEmail);
   }
 }
