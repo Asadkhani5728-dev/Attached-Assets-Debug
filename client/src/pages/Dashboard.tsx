@@ -5,6 +5,7 @@ import { Navigation } from "@/components/Navigation";
 import { useAuth } from "@/App";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useLanguage, formatPKR } from "@/lib/language";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard, Package, Calendar, LogOut,
@@ -12,24 +13,34 @@ import {
   TrendingUp, Loader2, ArrowRight, Briefcase, X, Star, Image
 } from "lucide-react";
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: typeof CheckCircle }> = {
-  pending: { label: "Pending", color: "#F59E0B", bg: "#FFFBEB", icon: Clock },
-  accepted: { label: "Accepted", color: "#3B82F6", bg: "#EFF6FF", icon: CheckCircle },
-  in_progress: { label: "In Progress", color: "#8B5CF6", bg: "#F5F3FF", icon: TrendingUp },
-  completed: { label: "Completed", color: "#22C55E", bg: "#F0FDF4", icon: CheckCircle },
-  cancelled: { label: "Cancelled", color: "#EF4444", bg: "#FEF2F2", icon: XCircle },
-};
-
-const CATEGORIES = [
-  { id: "cleaning", label: "Cleaning", emoji: "🧹" },
-  { id: "electrical", label: "Electrical", emoji: "⚡" },
-  { id: "plumbing", label: "Plumbing", emoji: "🔧" },
-  { id: "moving", label: "Moving", emoji: "📦" },
-  { id: "assembly", label: "Assembly", emoji: "🪑" },
-  { id: "tv-mounting", label: "TV Mounting", emoji: "📺" },
+const BASE_CATEGORIES = [
+  { id: "cleaning", emoji: "🧹" },
+  { id: "electrical", emoji: "⚡" },
+  { id: "plumbing", emoji: "🔧" },
+  { id: "moving", emoji: "📦" },
+  { id: "assembly", emoji: "🪑" },
+  { id: "tv-mounting", emoji: "📺" },
+  { id: "custom", emoji: "✏️" },
 ];
 
+const CATEGORY_LABELS: Record<string, string> = {
+  cleaning: "Cleaning",
+  electrical: "Electrical",
+  plumbing: "Plumbing",
+  moving: "Moving",
+  assembly: "Assembly",
+  "tv-mounting": "TV Mounting",
+  custom: "Other (Custom)",
+};
+
 function StatusBadge({ status }: { status: string }) {
+  const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: typeof CheckCircle }> = {
+    pending: { label: "Pending", color: "#F59E0B", bg: "#FFFBEB", icon: Clock },
+    accepted: { label: "Accepted", color: "#3B82F6", bg: "#EFF6FF", icon: CheckCircle },
+    in_progress: { label: "In Progress", color: "#8B5CF6", bg: "#F5F3FF", icon: TrendingUp },
+    completed: { label: "Completed", color: "#22C55E", bg: "#F0FDF4", icon: CheckCircle },
+    cancelled: { label: "Cancelled", color: "#EF4444", bg: "#FEF2F2", icon: XCircle },
+  };
   const cfg = STATUS_CONFIG[status] || { label: status, color: "#6B7280", bg: "#F9FAFB", icon: AlertCircle };
   const Icon = cfg.icon;
   return (
@@ -40,12 +51,23 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-const EMPTY_SERVICE_FORM = { title: "", category: "cleaning", description: "", price: "", priceUnit: "fixed" as "fixed" | "hour", location: "", imageUrl: "", tags: "" };
+const EMPTY_SERVICE_FORM = {
+  title: "",
+  category: "cleaning",
+  customCategory: "",
+  description: "",
+  price: "",
+  priceUnit: "fixed" as "fixed" | "hour",
+  location: "",
+  imageUrl: "",
+  tags: "",
+};
 
 export default function DashboardPage() {
   const { user, logout } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"overview" | "bookings" | "services">("overview");
   const [showAddService, setShowAddService] = useState(false);
   const [serviceForm, setServiceForm] = useState(EMPTY_SERVICE_FORM);
@@ -56,8 +78,8 @@ export default function DashboardPage() {
         <Navigation />
         <div className="pt-[72px] flex flex-col items-center justify-center min-h-[60vh] gap-4">
           <div className="text-5xl">🔐</div>
-          <h2 className="font-display font-black text-2xl text-[#111827]">Sign in to continue</h2>
-          <Link href="/"><button className="px-6 py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm transition-all">Go home</button></Link>
+          <h2 className="font-display font-black text-2xl text-[#111827]">{t.dashboard.signInContinue}</h2>
+          <Link href="/"><button className="px-6 py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm transition-all">{t.dashboard.goHome}</button></Link>
         </div>
       </div>
     );
@@ -122,31 +144,37 @@ export default function DashboardPage() {
   const handleCreateService = (e: FormEvent) => {
     e.preventDefault();
     const tagList = serviceForm.tags ? serviceForm.tags.split(",").map(t => t.trim()).filter(Boolean) : [];
+    const resolvedCategory = serviceForm.category === "custom" ? (serviceForm.customCategory.trim() || "other") : serviceForm.category;
     createService.mutate({
       providerId: user.id,
       title: serviceForm.title,
-      category: serviceForm.category,
+      category: resolvedCategory,
       description: serviceForm.description,
       price: Number(serviceForm.price),
       priceUnit: serviceForm.priceUnit,
-      location: serviceForm.location || "Austin, TX",
+      location: serviceForm.location || "Pakistan",
       image: serviceForm.imageUrl || null,
       tags: tagList,
       available: true,
     });
   };
 
+  const categories = BASE_CATEGORIES.map(c => ({
+    ...c,
+    label: c.id === "custom" ? t.dashboard.otherCustom : (CATEGORY_LABELS[c.id] || c.id),
+  }));
+
   const navItems = [
-    { id: "overview", label: "Overview", icon: LayoutDashboard },
-    { id: "bookings", label: "Bookings", icon: Calendar },
-    ...(user.role === "provider" ? [{ id: "services", label: "My Services", icon: Package }] : []),
+    { id: "overview", label: t.dashboard.overview, icon: LayoutDashboard },
+    { id: "bookings", label: t.dashboard.bookings, icon: Calendar },
+    ...(user.role === "provider" ? [{ id: "services", label: t.dashboard.myServices, icon: Package }] : []),
   ];
 
   const statCards = [
-    { label: "Total bookings", value: stats?.total || 0, icon: Calendar, color: "#EAF7FF" },
-    { label: "Completed", value: stats?.completed || 0, icon: CheckCircle, color: "#F0FDF4" },
-    { label: "Pending", value: stats?.pending || 0, icon: Clock, color: "#FFFBEB" },
-    { label: user.role === "provider" ? "Total earned" : "Total spent", value: `$${(stats?.totalRevenue || 0).toFixed(0)}`, icon: DollarSign, color: "#FDF4FF" },
+    { label: t.dashboard.totalBookings, value: stats?.total || 0, icon: Calendar, color: "#EAF7FF" },
+    { label: t.dashboard.completed, value: stats?.completed || 0, icon: CheckCircle, color: "#F0FDF4" },
+    { label: t.dashboard.pending, value: stats?.pending || 0, icon: Clock, color: "#FFFBEB" },
+    { label: user.role === "provider" ? t.dashboard.totalEarned : t.dashboard.totalSpent, value: formatPKR(stats?.totalRevenue || 0), icon: DollarSign, color: "#FDF4FF" },
   ];
 
   return (
@@ -157,7 +185,7 @@ export default function DashboardPage() {
         <div className="bg-[#111827] border-b-2 border-[#111827] px-4 sm:px-6 lg:px-8 xl:px-12 py-8">
           <div className="max-w-[1200px] mx-auto flex items-center justify-between gap-4 flex-wrap">
             <div>
-              <div className="text-white/60 text-sm font-medium mb-1">Welcome back</div>
+              <div className="text-white/60 text-sm font-medium mb-1">{t.dashboard.welcomeBack}</div>
               <h1 className="font-display font-black text-[clamp(20px,3vw,32px)] text-white" data-testid="text-dashboard-name">
                 {user.fullName}
               </h1>
@@ -170,12 +198,12 @@ export default function DashboardPage() {
               {user.role === "provider" && (
                 <button onClick={() => { setActiveTab("services"); setShowAddService(true); }} className="px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#FF6A00] rounded-xl shadow-[0_3px_0_#cc5500] hover:shadow-[0_2px_0_#cc5500] hover:translate-y-[1px] transition-all flex items-center gap-2 text-sm">
                   <Plus className="w-4 h-4" />
-                  Add service
+                  {t.dashboard.addService}
                 </button>
               )}
               <button onClick={logout} className="px-4 py-2.5 bg-white/10 text-white font-semibold border-2 border-white/20 rounded-xl hover:bg-white/20 transition-all flex items-center gap-2 text-sm">
                 <LogOut className="w-4 h-4" />
-                Sign out
+                {t.dashboard.signOut}
               </button>
             </div>
           </div>
@@ -216,9 +244,9 @@ export default function DashboardPage() {
 
                 <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
                   <div className="flex items-center justify-between mb-5">
-                    <h2 className="font-display font-black text-[#111827] text-lg">Recent bookings</h2>
+                    <h2 className="font-display font-black text-[#111827] text-lg">{t.dashboard.recentBookings}</h2>
                     <button onClick={() => setActiveTab("bookings")} className="text-sm text-[#FF6A00] font-bold flex items-center gap-1">
-                      View all <ArrowRight className="w-4 h-4" />
+                      {t.dashboard.viewAll} <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
                   {bookingsLoading ? (
@@ -226,9 +254,9 @@ export default function DashboardPage() {
                   ) : bookings.length === 0 ? (
                     <div className="text-center py-8">
                       <Calendar className="w-10 h-10 text-[#D1D5DB] mx-auto mb-2" />
-                      <p className="text-[#6B7280] font-medium">No bookings yet</p>
+                      <p className="text-[#6B7280] font-medium">{t.dashboard.noBookings}</p>
                       {user.role === "customer" && (
-                        <Link href="/services"><button className="mt-3 px-4 py-2 bg-[#FF6A00] text-white font-bold rounded-xl border-2 border-[#111827] shadow-skill-sm text-sm">Browse services</button></Link>
+                        <Link href="/services"><button className="mt-3 px-4 py-2 bg-[#FF6A00] text-white font-bold rounded-xl border-2 border-[#111827] shadow-skill-sm text-sm">{t.dashboard.browseServices}</button></Link>
                       )}
                     </div>
                   ) : (
@@ -242,7 +270,7 @@ export default function DashboardPage() {
                             </div>
                           </div>
                           <div className="flex items-center gap-3">
-                            <div className="font-bold text-[#111827]">${b.totalPrice}</div>
+                            <div className="font-bold text-[#111827]">{formatPKR(b.totalPrice)}</div>
                             <StatusBadge status={b.status} />
                           </div>
                         </div>
@@ -255,12 +283,12 @@ export default function DashboardPage() {
                   <div className="bg-[#F6F7C4] border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h3 className="font-display font-black text-[#111827] text-lg">Grow your business</h3>
-                        <p className="text-[#6B7280] text-sm mt-1">Add more services to attract more customers</p>
+                        <h3 className="font-display font-black text-[#111827] text-lg">{t.dashboard.growBusiness}</h3>
+                        <p className="text-[#6B7280] text-sm mt-1">{t.dashboard.addMoreServices}</p>
                       </div>
                       <button onClick={() => { setActiveTab("services"); setShowAddService(true); }} className="px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all flex items-center gap-2 text-sm">
                         <Plus className="w-4 h-4" />
-                        Add service
+                        {t.dashboard.addService}
                       </button>
                     </div>
                   </div>
@@ -271,15 +299,15 @@ export default function DashboardPage() {
             {/* Bookings tab */}
             {activeTab === "bookings" && (
               <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
-                <h2 className="font-display font-black text-[#111827] text-xl mb-5">All bookings</h2>
+                <h2 className="font-display font-black text-[#111827] text-xl mb-5">{t.dashboard.allBookings}</h2>
                 {bookingsLoading ? (
                   <div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>
                 ) : bookings.length === 0 ? (
                   <div className="text-center py-12">
                     <Calendar className="w-12 h-12 text-[#D1D5DB] mx-auto mb-3" />
-                    <h3 className="font-display font-black text-[#111827] text-xl mb-1">No bookings yet</h3>
-                    <p className="text-[#6B7280] mb-4">{user.role === "customer" ? "Find a service to get started" : "You'll see customer bookings here"}</p>
-                    {user.role === "customer" && <Link href="/services"><button className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm">Browse services</button></Link>}
+                    <h3 className="font-display font-black text-[#111827] text-xl mb-1">{t.dashboard.noBookings}</h3>
+                    <p className="text-[#6B7280] mb-4">{user.role === "customer" ? t.dashboard.findService : t.dashboard.customerBookings}</p>
+                    {user.role === "customer" && <Link href="/services"><button className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm">{t.dashboard.browseServices}</button></Link>}
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -294,7 +322,7 @@ export default function DashboardPage() {
                             <div className="flex flex-wrap gap-3 mt-2 text-sm text-[#374151]">
                               <span>📅 {b.scheduledDate} at {b.scheduledTime}</span>
                               {b.address && <span>📍 {b.address}</span>}
-                              <span className="font-bold text-[#111827]">${b.totalPrice}</span>
+                              <span className="font-bold text-[#111827]">{formatPKR(b.totalPrice)}</span>
                             </div>
                             {b.notes && <p className="text-sm text-[#6B7280] mt-2 italic">"{b.notes}"</p>}
                           </div>
@@ -302,12 +330,12 @@ export default function DashboardPage() {
                             <StatusBadge status={b.status} />
                             {user.role === "provider" && b.status === "pending" && (
                               <div className="flex gap-2">
-                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "accepted" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#22C55E] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">Accept</button>
-                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "cancelled" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#EF4444] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">Decline</button>
+                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "accepted" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#22C55E] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">{t.dashboard.accept}</button>
+                                <button onClick={() => updateStatus.mutate({ id: b.id, status: "cancelled" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#EF4444] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">{t.dashboard.decline}</button>
                               </div>
                             )}
                             {user.role === "provider" && b.status === "accepted" && (
-                              <button onClick={() => updateStatus.mutate({ id: b.id, status: "completed" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#111827] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">Mark complete</button>
+                              <button onClick={() => updateStatus.mutate({ id: b.id, status: "completed" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#111827] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">{t.dashboard.markComplete}</button>
                             )}
                           </div>
                         </div>
@@ -322,10 +350,10 @@ export default function DashboardPage() {
             {activeTab === "services" && user.role === "provider" && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="font-display font-black text-[#111827] text-xl">My services</h2>
+                  <h2 className="font-display font-black text-[#111827] text-xl">{t.dashboard.myServices}</h2>
                   <button onClick={() => setShowAddService(s => !s)} data-testid="button-add-service" className="flex items-center gap-2 px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all text-sm">
                     {showAddService ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                    {showAddService ? "Cancel" : "Add service"}
+                    {showAddService ? t.serviceDetail.cancel : t.dashboard.addService}
                   </button>
                 </div>
 
@@ -333,51 +361,66 @@ export default function DashboardPage() {
                   {showAddService && (
                     <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
                       <form onSubmit={handleCreateService} className="bg-[#F6F7C4] border-2 border-[#111827] rounded-[20px] p-6 shadow-skill space-y-4">
-                        <h3 className="font-display font-black text-[#111827] text-lg">List a new service</h3>
+                        <h3 className="font-display font-black text-[#111827] text-lg">{t.dashboard.listNewService}</h3>
 
                         <div className="grid sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Service title *</label>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.serviceTitle} *</label>
                             <input
                               data-testid="input-service-title"
                               type="text"
                               required
                               value={serviceForm.title}
                               onChange={e => setServiceForm(f => ({ ...f, title: e.target.value }))}
-                              placeholder="e.g. Deep House Cleaning"
+                              placeholder={t.dashboard.serviceTitlePlaceholder}
                               className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
                             />
                           </div>
                           <div>
-                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Category *</label>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.category} *</label>
                             <select
                               data-testid="select-service-category"
                               required
                               value={serviceForm.category}
-                              onChange={e => setServiceForm(f => ({ ...f, category: e.target.value }))}
+                              onChange={e => setServiceForm(f => ({ ...f, category: e.target.value, customCategory: "" }))}
                               className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white"
                             >
-                              {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.emoji} {c.label}</option>)}
+                              {categories.map(c => <option key={c.id} value={c.id}>{c.emoji} {c.label}</option>)}
                             </select>
                           </div>
                         </div>
 
+                        {serviceForm.category === "custom" && (
+                          <div>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.customCategory} *</label>
+                            <input
+                              data-testid="input-custom-category"
+                              type="text"
+                              required
+                              value={serviceForm.customCategory}
+                              onChange={e => setServiceForm(f => ({ ...f, customCategory: e.target.value }))}
+                              placeholder={t.dashboard.customCategoryPlaceholder}
+                              className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
+                            />
+                          </div>
+                        )}
+
                         <div>
-                          <label className="block text-sm font-semibold text-[#111827] mb-1.5">Description *</label>
+                          <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.description} *</label>
                           <textarea
                             data-testid="textarea-service-description"
                             required
                             value={serviceForm.description}
                             onChange={e => setServiceForm(f => ({ ...f, description: e.target.value }))}
                             rows={3}
-                            placeholder="Describe what's included in your service..."
+                            placeholder={t.dashboard.descriptionPlaceholder}
                             className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] resize-none bg-white"
                           />
                         </div>
 
                         <div className="grid sm:grid-cols-3 gap-4">
                           <div>
-                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Price ($) *</label>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.price} *</label>
                             <input
                               data-testid="input-service-price"
                               type="number"
@@ -385,30 +428,30 @@ export default function DashboardPage() {
                               min="1"
                               value={serviceForm.price}
                               onChange={e => setServiceForm(f => ({ ...f, price: e.target.value }))}
-                              placeholder="80"
+                              placeholder="5000"
                               className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
                             />
                           </div>
                           <div>
-                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Price type</label>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.priceType}</label>
                             <select
                               data-testid="select-service-price-unit"
                               value={serviceForm.priceUnit}
                               onChange={e => setServiceForm(f => ({ ...f, priceUnit: e.target.value as "fixed" | "hour" }))}
                               className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white"
                             >
-                              <option value="fixed">Fixed price</option>
-                              <option value="hour">Per hour</option>
+                              <option value="fixed">{t.dashboard.fixedPrice}</option>
+                              <option value="hour">{t.dashboard.perHour}</option>
                             </select>
                           </div>
                           <div>
-                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Location</label>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.location}</label>
                             <input
                               data-testid="input-service-location"
                               type="text"
                               value={serviceForm.location}
                               onChange={e => setServiceForm(f => ({ ...f, location: e.target.value }))}
-                              placeholder="Austin, TX"
+                              placeholder={t.dashboard.locationPlaceholder}
                               className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
                             />
                           </div>
@@ -416,46 +459,38 @@ export default function DashboardPage() {
 
                         <div className="grid sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">
-                              <Image className="w-3.5 h-3.5 inline mr-1" />
-                              Image URL (optional)
-                            </label>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.serviceImage}</label>
                             <input
                               data-testid="input-service-image"
                               type="url"
                               value={serviceForm.imageUrl}
                               onChange={e => setServiceForm(f => ({ ...f, imageUrl: e.target.value }))}
-                              placeholder="https://example.com/photo.jpg"
+                              placeholder="https://..."
                               className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
                             />
                           </div>
                           <div>
-                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">Tags (comma separated)</label>
+                            <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.dashboard.tags}</label>
                             <input
                               data-testid="input-service-tags"
                               type="text"
                               value={serviceForm.tags}
                               onChange={e => setServiceForm(f => ({ ...f, tags: e.target.value }))}
-                              placeholder="insured, licensed, 5+ years"
+                              placeholder={t.dashboard.tagsPlaceholder}
                               className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
                             />
                           </div>
                         </div>
 
-                        <div className="flex gap-3 pt-2">
-                          <button
-                            type="submit"
-                            data-testid="button-submit-service"
-                            disabled={createService.isPending}
-                            className="px-6 py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center gap-2"
-                          >
-                            {createService.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                            List this service
-                          </button>
-                          <button type="button" onClick={() => { setShowAddService(false); setServiceForm(EMPTY_SERVICE_FORM); }} className="px-6 py-3 border-2 border-[#111827] rounded-xl font-semibold text-[#111827] shadow-skill-sm">
-                            Cancel
-                          </button>
-                        </div>
+                        <button
+                          type="submit"
+                          disabled={createService.isPending || (serviceForm.category === "custom" && !serviceForm.customCategory.trim())}
+                          data-testid="button-submit-service"
+                          className="w-full py-3 bg-[#111827] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+                        >
+                          {createService.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                          {createService.isPending ? t.dashboard.listing : t.dashboard.listService}
+                        </button>
                       </form>
                     </motion.div>
                   )}
@@ -464,51 +499,47 @@ export default function DashboardPage() {
                 {servicesLoading ? (
                   <div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>
                 ) : myServices.length === 0 && !showAddService ? (
-                  <div className="bg-white border-2 border-[#111827] rounded-[20px] p-12 text-center shadow-skill">
+                  <div className="bg-white border-2 border-dashed border-[#D1D5DB] rounded-[20px] p-10 text-center">
                     <Package className="w-12 h-12 text-[#D1D5DB] mx-auto mb-3" />
-                    <h3 className="font-display font-black text-[#111827] text-xl mb-1">No services yet</h3>
-                    <p className="text-[#6B7280] mb-4">Start listing your skills to earn money on SkillServ</p>
-                    <button onClick={() => setShowAddService(true)} className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all flex items-center gap-2 mx-auto">
+                    <h3 className="font-display font-black text-[#111827] text-xl mb-1">{t.dashboard.myServices}</h3>
+                    <p className="text-[#6B7280] mb-4">{t.dashboard.addMoreServices}</p>
+                    <button onClick={() => setShowAddService(true)} className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm flex items-center gap-2 mx-auto">
                       <Plus className="w-4 h-4" />
-                      Add your first service
+                      {t.dashboard.addService}
                     </button>
                   </div>
                 ) : (
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {myServices.map((s: any) => (
-                      <div key={s.id} data-testid={`my-service-${s.id}`} className="bg-white border-2 border-[#111827] rounded-[20px] overflow-hidden shadow-skill">
-                        <div className="aspect-[16/9] overflow-hidden">
-                          {s.image ? (
-                            <img src={s.image} alt={s.title} className="w-full h-full object-cover" />
+                    {myServices.map((svc: any) => (
+                      <div key={svc.id} data-testid={`service-card-${svc.id}`} className="bg-white border-2 border-[#111827] rounded-[20px] overflow-hidden shadow-skill">
+                        <div className="aspect-[16/9] relative">
+                          {svc.image ? (
+                            <img src={svc.image} alt={svc.title} className="w-full h-full object-cover" />
                           ) : (
-                            <div className="w-full h-full bg-[#F6F7C4] flex items-center justify-center text-4xl">
-                              {CATEGORIES.find(c => c.id === s.category)?.emoji || "🔧"}
-                            </div>
+                            <div className="w-full h-full bg-[#F6F7C4] flex items-center justify-center text-3xl">🔧</div>
                           )}
+                          <div className="absolute top-2 right-2">
+                            <div className={`px-2 py-1 rounded-full text-xs font-bold border-2 border-[#111827] ${svc.available ? "bg-[#F0FDF4] text-[#22C55E]" : "bg-[#FEF2F2] text-[#EF4444]"}`}>
+                              {svc.available ? "Active" : "Hidden"}
+                            </div>
+                          </div>
                         </div>
                         <div className="p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-display font-black text-[#111827] leading-tight">{s.title}</h3>
-                            <div className={`flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full border ${s.available ? "bg-[#F0FDF4] border-[#22C55E] text-[#22C55E]" : "bg-[#FEF2F2] border-[#EF4444] text-[#EF4444]"}`}>
-                              {s.available ? "Live" : "Paused"}
-                            </div>
+                          <h3 className="font-display font-black text-[#111827] text-base mb-1 line-clamp-1">{svc.title}</h3>
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-[#6B7280] capitalize">{svc.category.replace("-", " ")}</span>
+                            <span className="font-black text-[#FF6A00]">{formatPKR(svc.price)}</span>
                           </div>
-                          <div className="flex items-center justify-between mt-2">
-                            <span className="font-black text-[#FF6A00]">${s.price}/{s.priceUnit === "hour" ? "hr" : "job"}</span>
-                            <div className="flex items-center gap-1 text-sm text-[#6B7280]">
-                              <Star className="w-3.5 h-3.5 fill-[#FF6A00] text-[#FF6A00]" />
-                              {s.rating && s.rating > 0 ? s.rating.toFixed(1) : "New"}
-                              {s.reviewCount > 0 && <span className="text-xs">({s.reviewCount})</span>}
+                          <div className="flex items-center gap-2 mt-3">
+                            <div className="flex items-center gap-1 text-xs text-[#6B7280]">
+                              <Star className="w-3 h-3 fill-[#FF6A00] text-[#FF6A00]" />
+                              {svc.rating?.toFixed(1) || "New"}
                             </div>
-                          </div>
-                          <div className="mt-3 flex gap-2">
-                            <Link href={`/services/${s.id}`} className="flex-1">
-                              <button className="w-full py-1.5 border-2 border-[#111827] rounded-lg text-xs font-bold text-[#111827] hover:bg-[#F6F7C4] transition-colors">View listing</button>
-                            </Link>
                             <button
-                              onClick={() => { if (confirm("Delete this service?")) deleteService.mutate(s.id); }}
+                              onClick={() => deleteService.mutate(svc.id)}
                               disabled={deleteService.isPending}
-                              className="py-1.5 px-3 border-2 border-[#EF4444] rounded-lg text-xs font-bold text-[#EF4444] hover:bg-[#FEF2F2] transition-colors disabled:opacity-60"
+                              data-testid={`button-delete-service-${svc.id}`}
+                              className="ml-auto px-3 py-1 bg-[#FEF2F2] text-[#EF4444] text-xs font-bold border-2 border-[#EF4444] rounded-lg hover:bg-[#EF4444] hover:text-white transition-all disabled:opacity-60"
                             >
                               Delete
                             </button>

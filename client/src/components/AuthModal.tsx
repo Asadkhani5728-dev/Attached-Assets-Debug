@@ -3,6 +3,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/App";
 import { apiRequest } from "@/lib/queryClient";
+import { useLanguage } from "@/lib/language";
 import { Wrench, Loader2, Eye, EyeOff, UserPlus, Mail, CheckCircle, RefreshCw } from "lucide-react";
 
 interface AuthModalProps {
@@ -25,6 +26,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
   const codeRefs = useRef<(HTMLInputElement | null)[]>([]);
   const { setUser } = useAuth();
   const { toast } = useToast();
+  const { t } = useLanguage();
 
   const reset = (keepEmail = false) => {
     setStep("form");
@@ -193,13 +195,13 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
               <span className="font-display font-black text-xl text-[#111827]">SkillServ</span>
             </div>
             <h2 className="font-display font-black text-2xl text-[#111827]">
-              {mode === "login" ? "Welcome back" : step === "verify" ? "Check your email" : step === "done" ? "All set!" : "Create an account"}
+              {mode === "login" ? t.auth.signIn : step === "verify" ? t.auth.enterCode : step === "done" ? "All set!" : t.auth.createAccount}
             </h2>
             <p className="text-[#6B7280] text-sm mt-1">
               {mode === "login"
-                ? "Sign in to your account"
+                ? t.auth.signIn
                 : step === "verify"
-                ? `We sent a 6-digit code to ${form.email}`
+                ? `${t.auth.codeSentTo} ${form.email}`
                 : step === "done"
                 ? "Your account has been verified"
                 : "Join thousands of happy customers"}
@@ -258,7 +260,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
                 className="w-full flex items-center justify-center gap-2 text-sm text-[#FF6A00] font-semibold py-2 hover:underline disabled:opacity-60"
               >
                 {resending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                Resend code
+                {t.auth.resendCode}
               </button>
 
               <button
@@ -277,7 +279,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
 
               {mode === "signup" && (
                 <div>
-                  <label className="block text-sm font-semibold text-[#111827] mb-1.5">Full name</label>
+                  <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.auth.fullName}</label>
                   <input
                     data-testid="input-fullname"
                     type="text"
@@ -291,7 +293,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
               )}
 
               <div>
-                <label className="block text-sm font-semibold text-[#111827] mb-1.5">Email address</label>
+                <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.auth.emailAddress}</label>
                 <input
                   data-testid="input-email"
                   type="email"
@@ -304,7 +306,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-[#111827] mb-1.5">Password</label>
+                <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.auth.password}</label>
                 <div className="relative">
                   <input
                     data-testid="input-password"
@@ -368,10 +370,10 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
                   className="w-full py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-[0_4px_0_#111827] hover:shadow-[0_2px_0_#111827] hover:translate-y-[2px] active:shadow-none active:translate-y-[4px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {mode === "login" ? "Sign in" : (
+                  {mode === "login" ? t.auth.signIn : (
                     <>
                       <Mail className="w-4 h-4" />
-                      Send verification code
+                      {t.auth.sendVerification}
                     </>
                   )}
                 </button>
@@ -384,13 +386,13 @@ export function AuthModal({ isOpen, onClose, initialMode = "login" }: AuthModalP
               )}
 
               <p className="text-center text-sm text-[#6B7280]">
-                {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
+                {mode === "login" ? t.auth.noAccount : t.auth.haveAccount}{" "}
                 <button
                   type="button"
                   onClick={() => switchMode(mode === "login" ? "signup" : "login")}
                   className="text-[#FF6A00] font-semibold"
                 >
-                  {mode === "login" ? "Sign up" : "Sign in"}
+                  {mode === "login" ? t.auth.signUpFree : t.auth.signIn}
                 </button>
               </p>
             </form>

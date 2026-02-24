@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { Navigation } from "@/components/Navigation";
 import { AuthModal } from "@/components/AuthModal";
+import { useLanguage } from "@/lib/language";
 import {
   Search, Star, ArrowRight, Shield, Clock, Headphones,
   ClipboardList, CalendarCheck, CheckCircle, DollarSign, Calendar,
@@ -20,19 +21,19 @@ const categories = [
 ];
 
 const popularServices = [
-  { image: "/service_cleaning.jpg", title: "Deep cleaning", price: "From $120", category: "cleaning" },
-  { image: "/service_furniture.jpg", title: "Furniture assembly", price: "From $75", category: "assembly" },
-  { image: "/service_tv.jpg", title: "TV mounting", price: "From $95", category: "tv-mounting" },
-  { image: "/service_plumbing.jpg", title: "Plumbing repair", price: "From $85/hr", category: "plumbing" },
-  { image: "/service_moving.jpg", title: "Help moving", price: "From $90/hr", category: "moving" },
-  { image: "/service_electrical.jpg", title: "Electrical work", price: "From $85/hr", category: "electrical" },
+  { image: "/service_cleaning.jpg", title: "Deep cleaning", price: "From PKR 3,000", category: "cleaning" },
+  { image: "/service_furniture.jpg", title: "Furniture assembly", price: "From PKR 2,000", category: "assembly" },
+  { image: "/service_tv.jpg", title: "TV mounting", price: "From PKR 2,500", category: "tv-mounting" },
+  { image: "/service_plumbing.jpg", title: "Plumbing repair", price: "From PKR 1,500/hr", category: "plumbing" },
+  { image: "/service_moving.jpg", title: "Help moving", price: "From PKR 2,000/hr", category: "moving" },
+  { image: "/service_electrical.jpg", title: "Electrical work", price: "From PKR 1,500/hr", category: "electrical" },
 ];
 
 const reviews = [
-  { name: "Maria S.", location: "Austin, TX", rating: 5, service: "Deep Cleaning", text: "Absolutely incredible service. The cleaner was punctual, professional, and left my home spotless. I've been using SkillServ for 6 months now and couldn't be happier." },
-  { name: "David L.", location: "San Antonio, TX", rating: 5, service: "TV Mounting", text: "Marcus mounted my 75-inch TV perfectly and hid all the cables. The whole job took less than 2 hours. Will definitely book again for my next project." },
-  { name: "Emma R.", location: "Dallas, TX", rating: 5, service: "Plumbing Repair", text: "Had a leak emergency at 8pm and Mike showed up within an hour. Fixed everything efficiently and didn't charge an arm and a leg. Real lifesaver!" },
-  { name: "James K.", location: "Houston, TX", rating: 5, service: "Moving Help", text: "Lisa's team moved our entire 3-bedroom house in one day. Not a single scratch on anything. Way better experience than the big moving companies." },
+  { name: "Ayesha R.", location: "Karachi", rating: 5, service: "Deep Cleaning", text: "Absolutely incredible service. The cleaner was punctual, professional, and left my home spotless. I've been using SkillServ for 6 months now and couldn't be happier." },
+  { name: "Usman A.", location: "Lahore", rating: 5, service: "TV Mounting", text: "He mounted my 65-inch TV perfectly and hid all the cables. The whole job took less than 2 hours. Will definitely book again for my next project." },
+  { name: "Sana K.", location: "Islamabad", rating: 5, service: "Plumbing Repair", text: "Had a leak emergency at 8pm and the plumber showed up within an hour. Fixed everything efficiently. Real lifesaver!" },
+  { name: "Bilal M.", location: "Peshawar", rating: 5, service: "Moving Help", text: "Their team moved our entire 3-bedroom house in one day. Not a single scratch on anything. Way better experience than other moving services." },
 ];
 
 const steps = [
@@ -51,11 +52,11 @@ const stats = [
   { icon: Users, value: "50K+", label: "Happy customers" },
   { icon: Award, value: "2K+", label: "Verified pros" },
   { icon: Star, value: "4.9", label: "Average rating" },
-  { icon: MapPin, value: "30+", label: "Cities covered" },
+  { icon: MapPin, value: "10+", label: "Cities covered" },
 ];
 
 const providerStats = [
-  { icon: DollarSign, value: "$45/hr", label: "Avg. earnings" },
+  { icon: DollarSign, value: "PKR 2K/hr", label: "Avg. earnings" },
   { icon: Calendar, value: "Weekly", label: "payouts" },
   { icon: Clock, value: "Flexible", label: "hours" },
 ];
@@ -65,7 +66,7 @@ const faqs = [
   { q: "What if I'm not satisfied with the service?", a: "Your satisfaction is guaranteed. If you're not happy, contact us within 24 hours and we'll arrange a re-service or provide a full refund—no questions asked." },
   { q: "How does pricing work?", a: "Prices are set by providers and displayed upfront before you book. There are no hidden fees. You pay what you see." },
   { q: "Can I reschedule or cancel a booking?", a: "Yes, you can reschedule or cancel up to 24 hours before your appointment at no charge. Cancellations within 24 hours may incur a small fee." },
-  { q: "What areas do you cover?", a: "We currently operate in 30+ cities across Texas and are rapidly expanding. Enter your zip code when searching to see available providers in your area." },
+  { q: "What areas do you cover?", a: "We currently operate in major cities across Pakistan including Karachi, Lahore, Islamabad, Rawalpindi, Peshawar, and Faisalabad — and we are rapidly expanding." },
 ];
 
 function StarRating({ rating }: { rating: number }) {
@@ -79,6 +80,7 @@ function StarRating({ rating }: { rating: number }) {
 }
 
 export default function LandingPage() {
+  const { t, isUrdu } = useLanguage();
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "signup">("signup");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -113,18 +115,18 @@ export default function LandingPage() {
               </div>
 
               <h1 className="font-display font-black text-[clamp(36px,5vw,68px)] leading-[1.05] text-[#111827] mb-6">
-                Book trusted<br />
+                {isUrdu ? t.landing.heroTitle : "Book trusted"}<br />
                 <span className="text-[#FF6A00] relative">
-                  home services
+                  {isUrdu ? t.landing.heroTitle2 : "home services"}
                   <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 300 12" fill="none">
                     <path d="M2 9 Q75 3 150 8 Q225 13 298 6" stroke="#FF6A00" strokeWidth="3" strokeLinecap="round" fill="none" opacity="0.4" />
                   </svg>
-                </span><br />
-                near you
+                </span>
+                {!isUrdu && <><br />near you</>}
               </h1>
 
               <p className="text-[#6B7280] text-lg leading-relaxed mb-8 max-w-[460px]">
-                Connect with verified local professionals for cleaning, electrical, plumbing, moving, and more. Upfront pricing, guaranteed satisfaction.
+                {t.landing.heroSubtitle}
               </p>
 
               <form onSubmit={handleSearch} className="flex gap-3 mb-6 flex-wrap">
@@ -135,7 +137,7 @@ export default function LandingPage() {
                     type="text"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="What do you need help with?"
+                    placeholder={t.landing.searchPlaceholder}
                     className="w-full pl-11 pr-4 py-3.5 border-2 border-[#111827] rounded-xl bg-white text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] transition-colors shadow-skill-sm font-medium"
                   />
                 </div>
@@ -144,7 +146,7 @@ export default function LandingPage() {
                   data-testid="button-hero-search"
                   className="px-6 py-3.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill hover:shadow-skill-hover hover:translate-y-[2px] active:shadow-none active:translate-y-[4px] transition-all whitespace-nowrap"
                 >
-                  Find a Pro
+                  {t.landing.searchButton}
                 </button>
               </form>
 
@@ -223,9 +225,9 @@ export default function LandingPage() {
           <div className="max-w-[1200px] mx-auto">
             <motion.div initial={fadeUp.hidden} whileInView={fadeUp.visible} viewport={{ once: true }} transition={{ duration: 0.5 }} className="text-center mb-16">
               <h2 className="font-display font-black text-[clamp(28px,3.2vw,48px)] text-[#111827] mb-4">
-                Book local help in <span className="text-[#FF6A00]">three simple steps</span>
+                {isUrdu ? t.landing.howItWorksTitle : <>Book local help in <span className="text-[#FF6A00]">three simple steps</span></>}
               </h2>
-              <p className="text-[#6B7280] text-lg max-w-[500px] mx-auto">No phone calls, no guessing. Everything is done online in minutes.</p>
+              <p className="text-[#6B7280] text-lg max-w-[500px] mx-auto">{t.landing.howItWorksSubtitle}</p>
             </motion.div>
 
             <div className="grid md:grid-cols-3 gap-8">
@@ -420,7 +422,7 @@ export default function LandingPage() {
                     onClick={() => openAuth("signup")}
                     className="w-full py-3.5 bg-[#FF6A00] text-white font-bold border-2 border-[#FF6A00] rounded-xl shadow-[0_4px_0_#cc5500] hover:shadow-[0_2px_0_#cc5500] hover:translate-y-[2px] active:shadow-none transition-all flex items-center justify-center gap-2"
                   >
-                    Become a provider <ArrowRight className="w-4 h-4" />
+                    {t.landing.joinProvider} <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>

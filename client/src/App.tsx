@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useState, createContext, useContext } from "react";
 import { type User } from "@shared/schema";
 import { getStoredUser, setStoredUser } from "@/lib/auth";
+import { LanguageProvider } from "@/lib/language";
 import LandingPage from "@/pages/Landing";
 import BrowseServicesPage from "@/pages/BrowseServices";
 import ServiceDetailPage from "@/pages/ServiceDetail";
@@ -47,14 +48,16 @@ function App() {
   const logout = () => setUser(null);
 
   return (
-    <AuthContext.Provider value={{ user, setUser, logout }}>
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <Toaster />
-          <Router />
-        </TooltipProvider>
-      </QueryClientProvider>
-    </AuthContext.Provider>
+    <LanguageProvider>
+      <AuthContext.Provider value={{ user, setUser, logout }}>
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            <Toaster />
+            <Router />
+          </TooltipProvider>
+        </QueryClientProvider>
+      </AuthContext.Provider>
+    </LanguageProvider>
   );
 }
 

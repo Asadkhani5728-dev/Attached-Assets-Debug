@@ -29,11 +29,18 @@ SkillServ uses a distinctive bold, flat design with:
 ## Key Features
 
 - **Role-based auth**: Customers and providers with separate dashboards
+- **Email verification**: Gmail-based 6-digit code verification on signup
 - **Service browsing**: Filter by category, price, search text, rating
 - **Booking system**: Customers book services, providers accept/complete/cancel
 - **Reviews**: Customers can review services after booking
 - **Provider dashboard**: Service creation form, booking management
 - **Post-booking redirect**: After booking, customers are sent to dashboard
+- **PKR currency**: All prices displayed in Pakistani Rupees (PKR)
+- **Custom categories**: Providers can enter any category name when listing a service
+- **Urdu/English toggle**: Language switcher in the navigation bar with full translations
+  - `client/src/lib/i18n.ts` — Translation strings for EN and UR
+  - `client/src/lib/language.tsx` — LanguageProvider context and `formatPKR()` utility
+  - Language choice persisted in localStorage, RTL layout applied when Urdu selected
 
 ## Supabase Schema Notes (important workarounds)
 

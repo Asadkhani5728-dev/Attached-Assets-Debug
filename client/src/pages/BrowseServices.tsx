@@ -3,30 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Navigation } from "@/components/Navigation";
 import { motion } from "framer-motion";
-import { Search, Filter, Star, MapPin, Shield, SlidersHorizontal, X } from "lucide-react";
+import { Search, Star, Shield, SlidersHorizontal } from "lucide-react";
 import { type Service } from "@shared/schema";
-
-const CATEGORIES = [
-  { id: "all", label: "All Services", emoji: "🔍" },
-  { id: "cleaning", label: "Cleaning", emoji: "🧹" },
-  { id: "electrical", label: "Electrical", emoji: "⚡" },
-  { id: "plumbing", label: "Plumbing", emoji: "🔧" },
-  { id: "moving", label: "Moving", emoji: "📦" },
-  { id: "assembly", label: "Assembly", emoji: "🪑" },
-  { id: "tv-mounting", label: "TV Mounting", emoji: "📺" },
-];
-
-const SORT_OPTIONS = [
-  { value: "rating", label: "Highest rated" },
-  { value: "price-asc", label: "Price: Low to high" },
-  { value: "price-desc", label: "Price: High to low" },
-];
+import { useLanguage, formatPKR } from "@/lib/language";
 
 type EnrichedService = Service & {
   provider: { id: string; fullName: string; rating: number | null; verified: boolean | null; avatar: string | null } | null;
 };
 
 function ServiceCard({ service }: { service: EnrichedService }) {
+  const { t, isUrdu } = useLanguage();
   return (
     <Link href={`/services/${service.id}`}>
       <div data-testid={`card-service-${service.id}`} className="group bg-white border-2 border-[#111827] rounded-[20px] overflow-hidden shadow-skill hover:shadow-[0_6px_0_#111827] hover:translate-y-[-2px] transition-all cursor-pointer h-full flex flex-col">
@@ -65,8 +51,8 @@ function ServiceCard({ service }: { service: EnrichedService }) {
                 {service.reviewCount! > 0 && <span className="text-[#6B7280] text-xs">({service.reviewCount})</span>}
               </div>
               <div className="text-right">
-                <span className="font-black text-[#FF6A00] text-lg">${service.price}</span>
-                <span className="text-xs text-[#6B7280]">/{service.priceUnit === "hour" ? "hr" : "fixed"}</span>
+                <span className="font-black text-[#FF6A00] text-lg">{formatPKR(service.price)}</span>
+                <span className="text-xs text-[#6B7280]">/{service.priceUnit === "hour" ? (isUrdu ? "گھنٹہ" : "hr") : (isUrdu ? "کام" : "fixed")}</span>
               </div>
             </div>
           </div>
@@ -94,6 +80,7 @@ function ServiceCardSkeleton() {
 }
 
 export default function BrowseServicesPage() {
+  const { t, isUrdu } = useLanguage();
   const [location] = useLocation();
   const params = new URLSearchParams(location.includes("?") ? location.split("?")[1] : "");
 
@@ -102,8 +89,24 @@ export default function BrowseServicesPage() {
   const [category, setCategory] = useState(params.get("category") || "all");
   const [sort, setSort] = useState("rating");
   const [showFilters, setShowFilters] = useState(false);
-  const [maxPrice, setMaxPrice] = useState(1000);
+  const [maxPrice, setMaxPrice] = useState(100000);
   const [minRating, setMinRating] = useState(0);
+
+  const CATEGORIES = [
+    { id: "all", label: t.browse.allServices, emoji: "🔍" },
+    { id: "cleaning", label: t.browse.cleaning, emoji: "🧹" },
+    { id: "electrical", label: t.browse.electrical, emoji: "⚡" },
+    { id: "plumbing", label: t.browse.plumbing, emoji: "🔧" },
+    { id: "moving", label: t.browse.moving, emoji: "📦" },
+    { id: "assembly", label: t.browse.assembly, emoji: "🪑" },
+    { id: "tv-mounting", label: t.browse.tvMounting, emoji: "📺" },
+  ];
+
+  const SORT_OPTIONS = [
+    { value: "rating", label: t.browse.highestRated },
+    { value: "price-asc", label: t.browse.priceLowHigh },
+    { value: "price-desc", label: t.browse.priceHighLow },
+  ];
 
   const queryKey = ["/api/services", category, search, maxPrice, minRating];
   const { data: services = [], isLoading } = useQuery<EnrichedService[]>({
@@ -112,7 +115,7 @@ export default function BrowseServicesPage() {
       const p = new URLSearchParams();
       if (category && category !== "all") p.set("category", category);
       if (search) p.set("search", search);
-      if (maxPrice < 1000) p.set("maxPrice", String(maxPrice));
+      if (maxPrice < 100000) p.set("maxPrice", String(maxPrice));
       if (minRating > 0) p.set("minRating", String(minRating));
       const res = await fetch(`/api/services?${p.toString()}`);
       return res.json();
@@ -139,7 +142,7 @@ export default function BrowseServicesPage() {
         <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-8">
           <div className="max-w-[1200px] mx-auto">
             <h1 className="font-display font-black text-[clamp(24px,3vw,40px)] text-[#111827] mb-4">
-              Browse <span className="text-[#FF6A00]">Services</span>
+              {t.browse.title} <span className="text-[#FF6A00]">{t.browse.services}</span>
             </h1>
             <form onSubmit={handleSearch} className="flex gap-3">
               <div className="flex-1 relative">
@@ -149,12 +152,12 @@ export default function BrowseServicesPage() {
                   type="text"
                   value={searchInput}
                   onChange={e => setSearchInput(e.target.value)}
-                  placeholder="Search for services..."
+                  placeholder={t.browse.searchPlaceholder}
                   className="w-full pl-11 pr-4 py-3 border-2 border-[#111827] rounded-xl bg-white text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] transition-colors shadow-skill-sm font-medium"
                 />
               </div>
               <button type="submit" data-testid="button-search" className="px-5 py-3 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill hover:shadow-skill-hover hover:translate-y-[1px] transition-all">
-                Search
+                {t.browse.search}
               </button>
               <button
                 type="button"
@@ -163,7 +166,7 @@ export default function BrowseServicesPage() {
                 className={`px-4 py-3 border-2 border-[#111827] rounded-xl font-semibold shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all flex items-center gap-2 ${showFilters ? "bg-[#111827] text-white" : "bg-white text-[#111827]"}`}
               >
                 <SlidersHorizontal className="w-5 h-5" />
-                Filters
+                {t.browse.filters}
               </button>
             </form>
 
@@ -171,16 +174,18 @@ export default function BrowseServicesPage() {
               <div className="mt-4 bg-white border-2 border-[#111827] rounded-2xl p-5 shadow-skill-sm">
                 <div className="grid sm:grid-cols-2 gap-5">
                   <div>
-                    <label className="block text-sm font-bold text-[#111827] mb-2">Max price: ${maxPrice === 1000 ? "Any" : maxPrice}</label>
-                    <input type="range" min={20} max={1000} step={10} value={maxPrice} onChange={e => setMaxPrice(Number(e.target.value))} className="w-full accent-[#FF6A00]" data-testid="filter-max-price" />
+                    <label className="block text-sm font-bold text-[#111827] mb-2">
+                      {t.browse.maxPrice}: {maxPrice >= 100000 ? t.browse.any : formatPKR(maxPrice)}
+                    </label>
+                    <input type="range" min={1000} max={100000} step={1000} value={maxPrice} onChange={e => setMaxPrice(Number(e.target.value))} className="w-full accent-[#FF6A00]" data-testid="filter-max-price" />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-[#111827] mb-2">Min rating: {minRating === 0 ? "Any" : `${minRating}+`}</label>
+                    <label className="block text-sm font-bold text-[#111827] mb-2">{t.browse.minRating}: {minRating === 0 ? t.browse.any : `${minRating}+`}</label>
                     <div className="flex gap-2">
                       {[0, 4, 4.5, 4.8].map(r => (
                         <button key={r} onClick={() => setMinRating(r)} data-testid={`filter-rating-${r}`}
                           className={`px-3 py-1.5 border-2 border-[#111827] rounded-lg text-sm font-semibold transition-all ${minRating === r ? "bg-[#FF6A00] text-white" : "bg-white text-[#111827]"}`}>
-                          {r === 0 ? "Any" : `${r}+`}
+                          {r === 0 ? t.browse.any : `${r}+`}
                         </button>
                       ))}
                     </div>
@@ -210,10 +215,10 @@ export default function BrowseServicesPage() {
 
           <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
             <p className="text-[#6B7280] font-medium">
-              {isLoading ? "Loading..." : `${sorted.length} service${sorted.length !== 1 ? "s" : ""} found`}
+              {isLoading ? t.browse.loading : `${sorted.length} ${sorted.length !== 1 ? t.browse.servicesFound : t.browse.serviceFound}`}
             </p>
             <div className="flex items-center gap-2">
-              <span className="text-sm text-[#6B7280]">Sort:</span>
+              <span className="text-sm text-[#6B7280]">{t.browse.sort}</span>
               <select value={sort} onChange={e => setSort(e.target.value)} data-testid="select-sort"
                 className="px-3 py-2 border-2 border-[#111827] rounded-xl text-sm font-semibold text-[#111827] bg-white focus:outline-none">
                 {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -228,10 +233,10 @@ export default function BrowseServicesPage() {
           ) : sorted.length === 0 ? (
             <div className="text-center py-20">
               <div className="text-6xl mb-4">🔍</div>
-              <h3 className="font-display font-black text-2xl text-[#111827] mb-2">No services found</h3>
-              <p className="text-[#6B7280]">Try adjusting your search or filters</p>
+              <h3 className="font-display font-black text-2xl text-[#111827] mb-2">{t.browse.noServicesFound}</h3>
+              <p className="text-[#6B7280]">{t.browse.tryAdjusting}</p>
               <button onClick={() => { setSearch(""); setSearchInput(""); setCategory("all"); }} className="mt-4 px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover transition-all">
-                Clear filters
+                {t.browse.clearFilters}
               </button>
             </div>
           ) : (

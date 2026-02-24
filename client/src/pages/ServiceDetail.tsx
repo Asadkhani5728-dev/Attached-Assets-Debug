@@ -10,6 +10,7 @@ import { motion } from "framer-motion";
 import { Star, Shield, MapPin, Clock, ArrowLeft, CheckCircle, Loader2, Tag, User } from "lucide-react";
 import { type Service, type Review } from "@shared/schema";
 import { Link } from "wouter";
+import { useLanguage, formatPKR } from "@/lib/language";
 
 type ServiceDetail = Service & {
   provider: { id: string; fullName: string; rating: number | null; reviewCount: number | null; verified: boolean | null; bio: string | null; location: string | null; avatar: string | null } | null;
@@ -45,6 +46,7 @@ export default function ServiceDetailPage() {
   const { user, logout } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const { t } = useLanguage();
   const [authOpen, setAuthOpen] = useState(false);
 
   const [bookingForm, setBookingForm] = useState({ date: "", time: "", address: "", notes: "" });
@@ -157,7 +159,7 @@ export default function ServiceDetailPage() {
         {/* Breadcrumb */}
         <div className="bg-[#F6F7C4] border-b-2 border-[#111827] px-4 sm:px-6 lg:px-8 xl:px-12 py-4">
           <div className="max-w-[1200px] mx-auto flex items-center gap-2 text-sm">
-            <Link href="/services"><button className="flex items-center gap-1 text-[#6B7280] hover:text-[#111827] font-medium transition-colors"><ArrowLeft className="w-4 h-4" />Services</button></Link>
+            <Link href="/services"><button className="flex items-center gap-1 text-[#6B7280] hover:text-[#111827] font-medium transition-colors"><ArrowLeft className="w-4 h-4" />{t.serviceDetail.backToServices}</button></Link>
             <span className="text-[#9CA3AF]">/</span>
             <span className="text-[#111827] font-semibold capitalize">{service.category.replace("-", " ")}</span>
             <span className="text-[#9CA3AF]">/</span>
@@ -190,8 +192,8 @@ export default function ServiceDetailPage() {
                     </h1>
                   </div>
                   <div className="text-right">
-                    <div className="font-black text-[#FF6A00] text-3xl">${service.price}</div>
-                    <div className="text-sm text-[#6B7280]">per {service.priceUnit === "hour" ? "hour" : "job"}</div>
+                    <div className="font-black text-[#FF6A00] text-3xl">{formatPKR(service.price)}</div>
+                    <div className="text-sm text-[#6B7280]">{service.priceUnit === "hour" ? t.serviceDetail.perHour : t.serviceDetail.perJob}</div>
                   </div>
                 </div>
 
@@ -222,14 +224,14 @@ export default function ServiceDetailPage() {
 
               {/* Description */}
               <div className="bg-[#F9FAFB] border-2 border-[#E5E7EB] rounded-2xl p-6">
-                <h2 className="font-display font-black text-[#111827] text-lg mb-3">About this service</h2>
+                <h2 className="font-display font-black text-[#111827] text-lg mb-3">{t.serviceDetail.aboutService}</h2>
                 <p className="text-[#374151] leading-relaxed">{service.description}</p>
               </div>
 
               {/* Provider */}
               {service.provider && (
                 <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill-sm">
-                  <h2 className="font-display font-black text-[#111827] text-lg mb-4">About the provider</h2>
+                  <h2 className="font-display font-black text-[#111827] text-lg mb-4">{t.serviceDetail.aboutProvider}</h2>
                   <div className="flex items-start gap-4">
                     <div className="w-14 h-14 rounded-2xl bg-[#F6F7C4] border-2 border-[#111827] flex items-center justify-center text-2xl font-black text-[#111827] flex-shrink-0">
                       {service.provider.fullName.charAt(0)}
@@ -266,39 +268,39 @@ export default function ServiceDetailPage() {
               {/* Reviews */}
               <div>
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="font-display font-black text-[#111827] text-xl">Reviews ({service.reviews.length})</h2>
+                  <h2 className="font-display font-black text-[#111827] text-xl">{t.serviceDetail.reviews} ({service.reviews.length})</h2>
                   {user && user.role === "customer" && user.id !== service.providerId && (
                     <button onClick={() => setShowReview(s => !s)} data-testid="button-write-review" className="px-4 py-2 border-2 border-[#111827] rounded-xl font-semibold text-sm text-[#111827] bg-white shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all">
-                      Write a review
+                      {t.serviceDetail.writeReview}
                     </button>
                   )}
                 </div>
 
                 {showReview && (
                   <form onSubmit={handleReview} className="bg-[#F6F7C4] border-2 border-[#111827] rounded-2xl p-5 mb-5 space-y-4">
-                    <h3 className="font-display font-bold text-[#111827]">Your review</h3>
+                    <h3 className="font-display font-bold text-[#111827]">{t.serviceDetail.yourReview}</h3>
                     <div>
-                      <label className="block text-sm font-semibold text-[#111827] mb-2">Rating</label>
+                      <label className="block text-sm font-semibold text-[#111827] mb-2">{t.serviceDetail.rating}</label>
                       <InteractiveStarRating value={reviewForm.rating} onChange={r => setReviewForm(f => ({ ...f, rating: r }))} />
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">Comment</label>
+                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.serviceDetail.comment}</label>
                       <textarea
                         data-testid="textarea-review"
                         required
                         value={reviewForm.comment}
                         onChange={e => setReviewForm(f => ({ ...f, comment: e.target.value }))}
                         rows={3}
-                        placeholder="Share your experience..."
+                        placeholder={t.serviceDetail.shareExperience}
                         className="w-full px-4 py-3 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] resize-none"
                       />
                     </div>
                     <div className="flex gap-3">
                       <button type="submit" disabled={reviewMutation.isPending} data-testid="button-submit-review" className="px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60 flex items-center gap-2">
                         {reviewMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                        Submit
+                        {t.serviceDetail.submit}
                       </button>
-                      <button type="button" onClick={() => setShowReview(false)} className="px-5 py-2.5 border-2 border-[#111827] rounded-xl font-semibold text-[#111827] shadow-skill-sm">Cancel</button>
+                      <button type="button" onClick={() => setShowReview(false)} className="px-5 py-2.5 border-2 border-[#111827] rounded-xl font-semibold text-[#111827] shadow-skill-sm">{t.serviceDetail.cancel}</button>
                     </div>
                   </form>
                 )}
@@ -306,7 +308,7 @@ export default function ServiceDetailPage() {
                 {service.reviews.length === 0 ? (
                   <div className="bg-[#F9FAFB] border-2 border-dashed border-[#D1D5DB] rounded-2xl p-8 text-center">
                     <Star className="w-8 h-8 text-[#D1D5DB] mx-auto mb-2" />
-                    <p className="text-[#6B7280] font-medium">No reviews yet. Be the first!</p>
+                    <p className="text-[#6B7280] font-medium">{t.serviceDetail.noReviews}</p>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -337,8 +339,8 @@ export default function ServiceDetailPage() {
               <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <div className="font-black text-[#FF6A00] text-3xl">${service.price}</div>
-                    <div className="text-sm text-[#6B7280]">per {service.priceUnit === "hour" ? "hour" : "job"}</div>
+                    <div className="font-black text-[#FF6A00] text-3xl">{formatPKR(service.price)}</div>
+                    <div className="text-sm text-[#6B7280]">{service.priceUnit === "hour" ? t.serviceDetail.perHour : t.serviceDetail.perJob}</div>
                   </div>
                   <div className="flex items-center gap-1">
                     <Star className="w-4 h-4 fill-[#FF6A00] text-[#FF6A00]" />
@@ -348,7 +350,7 @@ export default function ServiceDetailPage() {
 
                 {user?.id === service.providerId ? (
                   <div className="w-full py-3 bg-[#F6F7C4] border-2 border-[#111827] rounded-xl text-center text-sm font-semibold text-[#6B7280]">
-                    This is your service listing
+                    {t.serviceDetail.yourListing}
                   </div>
                 ) : (
                   <button
@@ -356,47 +358,47 @@ export default function ServiceDetailPage() {
                     onClick={() => { if (!user?.id) { logout(); setAuthOpen(true); } else { setShowBooking(s => !s); } }}
                     className="w-full py-3.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill hover:shadow-skill-hover hover:translate-y-[2px] active:shadow-none transition-all text-lg"
                   >
-                    {showBooking ? "Cancel booking" : "Book this service"}
+                    {showBooking ? t.serviceDetail.cancelBooking : t.serviceDetail.bookThisService}
                   </button>
                 )}
 
                 {showBooking && (
                   <form onSubmit={handleBook} className="mt-5 space-y-4">
                     <div>
-                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">Date</label>
+                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.serviceDetail.date}</label>
                       <input type="date" required min={new Date().toISOString().split("T")[0]} value={bookingForm.date} onChange={e => setBookingForm(f => ({ ...f, date: e.target.value }))} data-testid="input-booking-date"
                         className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00]" />
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">Time</label>
+                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.serviceDetail.time}</label>
                       <select required value={bookingForm.time} onChange={e => setBookingForm(f => ({ ...f, time: e.target.value }))} data-testid="select-booking-time"
                         className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white">
-                        <option value="">Select time</option>
-                        {["08:00","09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00","17:00"].map(t => (
-                          <option key={t} value={t}>{t}</option>
+                        <option value="">{t.serviceDetail.time}</option>
+                        {["08:00","09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00","17:00"].map(tm => (
+                          <option key={tm} value={tm}>{tm}</option>
                         ))}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">Your address</label>
-                      <input type="text" required value={bookingForm.address} onChange={e => setBookingForm(f => ({ ...f, address: e.target.value }))} placeholder="123 Main St, Austin, TX" data-testid="input-booking-address"
+                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.serviceDetail.yourAddress}</label>
+                      <input type="text" required value={bookingForm.address} onChange={e => setBookingForm(f => ({ ...f, address: e.target.value }))} placeholder="کراچی، لاہور، اسلام آباد..." data-testid="input-booking-address"
                         className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00]" />
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">Notes (optional)</label>
-                      <textarea value={bookingForm.notes} onChange={e => setBookingForm(f => ({ ...f, notes: e.target.value }))} placeholder="Special instructions..." rows={2} data-testid="textarea-booking-notes"
+                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">{t.serviceDetail.notes}</label>
+                      <textarea value={bookingForm.notes} onChange={e => setBookingForm(f => ({ ...f, notes: e.target.value }))} placeholder={t.serviceDetail.specialInstructions} rows={2} data-testid="textarea-booking-notes"
                         className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] resize-none" />
                     </div>
                     <button type="submit" disabled={bookingMutation.isPending} data-testid="button-confirm-booking"
                       className="w-full py-3 bg-[#111827] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center justify-center gap-2">
                       {bookingMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                      Confirm booking
+                      {t.serviceDetail.confirmBooking}
                     </button>
                   </form>
                 )}
 
                 <div className="mt-5 space-y-2.5">
-                  {[{ icon: Shield, text: "Verified & insured provider" }, { icon: CheckCircle, text: "Satisfaction guaranteed" }, { icon: Clock, text: "On-time or it's free" }].map((item, i) => (
+                  {[{ icon: Shield, text: t.serviceDetail.verifiedProvider }, { icon: CheckCircle, text: t.serviceDetail.satisfactionGuaranteed }, { icon: Clock, text: t.serviceDetail.onTime }].map((item, i) => (
                     <div key={i} className="flex items-center gap-2.5 text-sm text-[#374151]">
                       <item.icon className="w-4 h-4 text-[#22C55E] flex-shrink-0" />
                       {item.text}
