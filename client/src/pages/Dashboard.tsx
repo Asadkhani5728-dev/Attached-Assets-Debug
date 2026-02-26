@@ -10,7 +10,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard, Package, Calendar, LogOut,
   CheckCircle, Clock, AlertCircle, XCircle, Plus, DollarSign,
-  TrendingUp, Loader2, ArrowRight, Briefcase, X, Star, Image, Camera, FileCheck
+  TrendingUp, Loader2, ArrowRight, Briefcase, X, Star, Image, Camera, FileCheck,
+  Navigation2, MapPin
 } from "lucide-react";
 import {
   Dialog,
@@ -24,6 +25,10 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { lazy, Suspense } from "react";
+
+const LiveTracker = lazy(() => import("@/components/LiveTracker"));
+const LocationSharer = lazy(() => import("@/components/LocationSharer"));
 
 const BASE_CATEGORIES = [
   { id: "cleaning", emoji: "🧹" },
@@ -88,6 +93,8 @@ export default function DashboardPage() {
   const [selectedBookingForProof, setSelectedBookingForProof] = useState<any>(null);
   const [proofForm, setProofForm] = useState({ beforePhotoUrl: "", afterPhotoUrl: "", description: "" });
   const [viewingProof, setViewingProof] = useState<any>(null);
+  const [trackingBooking, setTrackingBooking] = useState<any>(null);
+  const [sharingLocationFor, setSharingLocationFor] = useState<Set<string>>(new Set());
 
   if (!user) {
     return (
@@ -494,8 +501,32 @@ export default function DashboardPage() {
                                 <button onClick={() => updateStatus.mutate({ id: b.id, status: "cancelled" })} disabled={updateStatus.isPending} className="px-3 py-1.5 bg-[#EF4444] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all disabled:opacity-60">{t.dashboard.decline}</button>
                               </div>
                             )}
+                            {user.role === "provider" && (b.status === "accepted" || b.status === "in_progress") && (
+                              <Suspense fallback={null}>
+                                <LocationSharer
+                                  providerId={user.id}
+                                  onStop={() => {
+                                    setSharingLocationFor(prev => {
+                                      const next = new Set(prev);
+                                      next.delete(b.id);
+                                      return next;
+                                    });
+                                  }}
+                                />
+                              </Suspense>
+                            )}
                             {user.role === "provider" && b.status === "accepted" && (
                               <button onClick={() => setSelectedBookingForProof(b)} className="px-3 py-1.5 bg-[#111827] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all">{t.dashboard.markComplete}</button>
+                            )}
+                            {user.role === "customer" && (b.status === "accepted" || b.status === "in_progress") && (
+                              <button
+                                onClick={() => setTrackingBooking(b)}
+                                data-testid={`button-track-${b.id}`}
+                                className="px-3 py-1.5 bg-[#3B82F6] text-white text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all flex items-center gap-1.5"
+                              >
+                                <Navigation2 className="w-3.5 h-3.5" />
+                                {t.dashboard.trackProvider || "Track Provider"}
+                              </button>
                             )}
                             {b.status === "completed" && (
                               <button onClick={() => fetchProof(b.id)} className="px-3 py-1.5 bg-white text-[#111827] text-xs font-bold border-2 border-[#111827] rounded-lg shadow-skill-sm hover:shadow-skill-hover transition-all flex items-center gap-1.5">
@@ -845,6 +876,17 @@ export default function DashboardPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {trackingBooking && (
+        <Suspense fallback={null}>
+          <LiveTracker
+            providerId={trackingBooking.providerId}
+            providerName={trackingBooking.provider?.fullName || "Provider"}
+            bookingAddress={trackingBooking.address || ""}
+            onClose={() => setTrackingBooking(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

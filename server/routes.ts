@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { insertUserSchema, insertServiceSchema, insertBookingSchema, insertReviewSchema } from "@shared/schema";
 import { sendVerificationEmail } from "./gmail";
 import { haversineDistance } from "./platform-data";
+import { updateProviderLocation, getProviderLocation, addSSEClient, computeETA } from "./live-tracking";
 
 // ─── In-memory verification code store ────────────────────────────────────────
 // Maps email → { code, name, role, password, username, expiresAt }
@@ -386,6 +387,52 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (e: any) {
       res.status(400).json({ message: e.message });
     }
+  });
+
+  // ─── Live Location Tracking ─────────────────────────────────────────────
+
+  app.post("/api/tracking/location", async (req, res) => {
+    const { providerId, lat, lng } = req.body;
+    if (!providerId || lat == null || lng == null) {
+      return res.status(400).json({ message: "providerId, lat, lng required" });
+    }
+    updateProviderLocation(providerId, Number(lat), Number(lng));
+    res.json({ success: true });
+  });
+
+  app.get("/api/tracking/location/:providerId", async (req, res) => {
+    const loc = getProviderLocation(req.params.providerId);
+    if (!loc) return res.json({ active: false });
+    const staleMs = Date.now() - loc.updatedAt;
+    if (staleMs > 120000) return res.json({ active: false });
+    res.json({ active: true, ...loc });
+  });
+
+  app.get("/api/tracking/eta/:providerId", async (req, res) => {
+    const { customerLat, customerLng } = req.query;
+    if (!customerLat || !customerLng) return res.status(400).json({ message: "customerLat, customerLng required" });
+    const loc = getProviderLocation(req.params.providerId);
+    if (!loc) return res.json({ active: false, distanceKm: null, etaMinutes: null });
+    const staleMs = Date.now() - loc.updatedAt;
+    if (staleMs > 120000) return res.json({ active: false, distanceKm: null, etaMinutes: null });
+    const eta = computeETA(loc.lat, loc.lng, Number(customerLat), Number(customerLng));
+    res.json({ active: true, ...loc, ...eta });
+  });
+
+  app.get("/api/tracking/stream/:providerId", async (req, res) => {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+    res.write("data: {\"connected\":true}\n\n");
+
+    const loc = getProviderLocation(req.params.providerId);
+    if (loc) {
+      res.write(`data: ${JSON.stringify(loc)}\n\n`);
+    }
+
+    addSSEClient(req.params.providerId, res);
   });
 
   // ─── Reviews ──────────────────────────────────────────────────────────────

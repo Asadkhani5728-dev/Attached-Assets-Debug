@@ -51,6 +51,13 @@ SkillServ uses a distinctive bold, flat design with:
   - Provider coordinates auto-assigned from city (with jitter for realism)
   - City coordinates for 10 Pakistani cities defined in `server/platform-data.ts`
   - API params: `userLat`, `userLng`, `sortBy=nearest` on `/api/services`
+- **Live location tracking**: Real-time provider tracking on accepted/in-progress bookings
+  - Provider clicks "Share Location" → GPS streams to server via POST every few seconds
+  - Customer clicks "Track Provider" → opens fullscreen Leaflet map with live provider marker
+  - Server-Sent Events (SSE) for real-time location updates (`/api/tracking/stream/:providerId`)
+  - Distance (km) and ETA (minutes, at ~30 km/h avg speed) displayed above map
+  - Components: `client/src/components/LiveTracker.tsx`, `client/src/components/LocationSharer.tsx`
+  - Server module: `server/live-tracking.ts` — in-memory location store + SSE broadcasting
 
 ## Extended Storage Architecture
 
