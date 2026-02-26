@@ -6,6 +6,14 @@ import { createServer } from "http";
 const app = express();
 const httpServer = createServer(app);
 
+process.on('SIGHUP', () => {});
+process.on('uncaughtException', (err) => {
+  console.error('UNCAUGHT:', err.message);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('UNHANDLED:', reason);
+});
+
 declare module "http" {
   interface IncomingMessage {
     rawBody: unknown;
@@ -49,7 +57,8 @@ app.use((req, res, next) => {
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        const jsonStr = JSON.stringify(capturedJsonResponse);
+        logLine += ` :: ${jsonStr.length > 200 ? jsonStr.substring(0, 200) + '...' : jsonStr}`;
       }
 
       log(logLine);

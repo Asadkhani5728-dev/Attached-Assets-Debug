@@ -202,7 +202,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const uLat = hasUserLocation ? Number(userLat) : 0;
     const uLng = hasUserLocation ? Number(userLng) : 0;
 
-    const allUsers = await storage.getAllUsers();
     const providerBookingsCache = new Map<string, { completed: number; total: number }>();
 
     const enriched = await Promise.all(services.map(async (s) => {

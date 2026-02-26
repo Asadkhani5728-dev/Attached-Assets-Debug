@@ -11,16 +11,13 @@ import {
   LayoutDashboard, Package, Calendar, LogOut,
   CheckCircle, Clock, AlertCircle, XCircle, Plus, DollarSign,
   TrendingUp, Loader2, ArrowRight, Briefcase, X, Star, Image, Camera, FileCheck,
-  Navigation2, MapPin, Trophy, Zap, Shield, Trash2, Save
+  Navigation2, MapPin, Trophy, Zap, Shield
 } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -30,6 +27,9 @@ import { lazy, Suspense } from "react";
 
 const LiveTracker = lazy(() => import("@/components/LiveTracker"));
 const LocationSharer = lazy(() => import("@/components/LocationSharer"));
+const PackagesTab = lazy(() => import("@/components/dashboard/PackagesTab"));
+const AvailabilityTab = lazy(() => import("@/components/dashboard/AvailabilityTab"));
+const LeaderboardTab = lazy(() => import("@/components/dashboard/LeaderboardTab"));
 
 const BASE_CATEGORIES = [
   { id: "cleaning", emoji: "🧹" },
@@ -69,20 +69,6 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-const DAYS_OF_WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const LEADERBOARD_CITIES = [
-  { id: "Karachi", label: "Karachi" },
-  { id: "Lahore", label: "Lahore" },
-  { id: "Islamabad", label: "Islamabad" },
-  { id: "Rawalpindi", label: "Rawalpindi" },
-  { id: "Faisalabad", label: "Faisalabad" },
-  { id: "Multan", label: "Multan" },
-  { id: "Peshawar", label: "Peshawar" },
-  { id: "Quetta", label: "Quetta" },
-  { id: "Sialkot", label: "Sialkot" },
-  { id: "Gujranwala", label: "Gujranwala" },
-];
 
 const LIVE_STATUSES = [
   { key: "on_the_way", label: "On the Way", icon: Navigation2 },
@@ -135,15 +121,6 @@ export default function DashboardPage() {
   const [viewingProof, setViewingProof] = useState<any>(null);
   const [trackingBooking, setTrackingBooking] = useState<any>(null);
   const [sharingLocationFor, setSharingLocationFor] = useState<Set<string>>(new Set());
-  const [packageForm, setPackageForm] = useState({ title: "", price: "", description: "" });
-  const [availabilityForm, setAvailabilityForm] = useState({
-    availableDays: [] as string[],
-    availableTimeStart: "09:00",
-    availableTimeEnd: "17:00",
-    availableNow: false,
-  });
-  const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
-  const [leaderboardCity, setLeaderboardCity] = useState("Karachi");
 
   if (!user) {
     return (
@@ -192,61 +169,6 @@ export default function DashboardPage() {
     enabled: user.role === "provider",
   });
 
-  const { data: packages = [], isLoading: packagesLoading } = useQuery<any[]>({
-    queryKey: ["/api/providers", user.id, "packages"],
-    queryFn: async () => {
-      const res = await fetch(`/api/providers/${user.id}/packages`);
-      return res.json();
-    },
-    enabled: user.role === "provider",
-  });
-
-  const { data: leaderboard = [], isLoading: leaderboardLoading } = useQuery<any[]>({
-    queryKey: ["/api/leaderboard", leaderboardCity],
-    queryFn: async () => {
-      const res = await fetch(`/api/leaderboard/${leaderboardCity}`);
-      return res.json();
-    },
-    enabled: !!leaderboardCity,
-  });
-
-  if (providerMeta && !availabilityLoaded) {
-    setAvailabilityForm({
-      availableDays: providerMeta.availableDays || [],
-      availableTimeStart: providerMeta.availableTimeStart || "09:00",
-      availableTimeEnd: providerMeta.availableTimeEnd || "17:00",
-      availableNow: providerMeta.availableNow || false,
-    });
-    setAvailabilityLoaded(true);
-  }
-
-  const createPackage = useMutation({
-    mutationFn: (data: any) => apiRequest("POST", `/api/providers/${user.id}/packages`, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/providers", user.id, "packages"] });
-      setPackageForm({ title: "", price: "", description: "" });
-      toast({ title: "Package created!" });
-    },
-    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
-  });
-
-  const deletePackage = useMutation({
-    mutationFn: (pkgId: string) => apiRequest("DELETE", `/api/providers/${user.id}/packages/${pkgId}`, undefined),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/providers", user.id, "packages"] });
-      toast({ title: "Package deleted" });
-    },
-    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
-  });
-
-  const saveAvailability = useMutation({
-    mutationFn: (data: any) => apiRequest("PATCH", `/api/providers/${user.id}/meta`, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/providers", user.id, "meta"] });
-      toast({ title: "Availability saved!" });
-    },
-    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
-  });
 
   const updateLiveStatus = useMutation({
     mutationFn: ({ bookingId, status }: { bookingId: string; status: string }) => apiRequest("PATCH", `/api/bookings/${bookingId}/live-status`, { status }),
@@ -958,248 +880,21 @@ export default function DashboardPage() {
 
             {/* Packages tab (provider only) */}
             {activeTab === "packages" && user.role === "provider" && (
-              <div className="space-y-6">
-                <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
-                  <h2 className="font-display font-black text-[#111827] text-xl mb-5" data-testid="text-packages-title">Service Packages</h2>
-                  <form
-                    onSubmit={(e: FormEvent) => {
-                      e.preventDefault();
-                      if (!packageForm.title || !packageForm.price || !packageForm.description) return;
-                      createPackage.mutate({ title: packageForm.title, price: Number(packageForm.price), description: packageForm.description });
-                    }}
-                    className="bg-[#F6F7C4] border-2 border-[#111827] rounded-2xl p-5 mb-6 space-y-4"
-                  >
-                    <h3 className="font-display font-black text-[#111827] text-base">Add Package</h3>
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-semibold text-[#111827] mb-1.5">Title *</label>
-                        <input
-                          data-testid="input-package-title"
-                          type="text"
-                          required
-                          value={packageForm.title}
-                          onChange={e => setPackageForm(f => ({ ...f, title: e.target.value }))}
-                          placeholder="e.g. Basic Cleaning Package"
-                          className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-semibold text-[#111827] mb-1.5">Price (PKR) *</label>
-                        <input
-                          data-testid="input-package-price"
-                          type="number"
-                          required
-                          min="1"
-                          value={packageForm.price}
-                          onChange={e => setPackageForm(f => ({ ...f, price: e.target.value }))}
-                          placeholder="5000"
-                          className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] bg-white"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-[#111827] mb-1.5">Description *</label>
-                      <textarea
-                        data-testid="textarea-package-description"
-                        required
-                        value={packageForm.description}
-                        onChange={e => setPackageForm(f => ({ ...f, description: e.target.value }))}
-                        rows={3}
-                        placeholder="Describe what's included in this package..."
-                        className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#FF6A00] resize-none bg-white"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={createPackage.isPending}
-                      data-testid="button-create-package"
-                      className="w-full py-3 bg-[#111827] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
-                    >
-                      {createPackage.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                      {createPackage.isPending ? "Creating..." : "Add Package"}
-                    </button>
-                  </form>
-
-                  {packagesLoading ? (
-                    <div className="flex justify-center py-8"><div className="w-8 h-8 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>
-                  ) : packages.length === 0 ? (
-                    <div className="text-center py-8">
-                      <Shield className="w-10 h-10 text-[#D1D5DB] mx-auto mb-2" />
-                      <p className="text-[#6B7280] font-medium">No packages yet. Create your first package above.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {packages.map((pkg: any) => (
-                        <div key={pkg.id} data-testid={`package-${pkg.id}`} className="flex items-start justify-between gap-4 p-4 bg-[#F9FAFB] border-2 border-[#E5E7EB] rounded-xl flex-wrap">
-                          <div className="flex-1">
-                            <div className="font-bold text-[#111827] text-sm">{pkg.title}</div>
-                            <div className="font-black text-[#FF6A00] text-base mt-0.5">{formatPKR(pkg.price)}</div>
-                            <p className="text-xs text-[#6B7280] mt-1">{pkg.description}</p>
-                          </div>
-                          <button
-                            onClick={() => deletePackage.mutate(pkg.id)}
-                            disabled={deletePackage.isPending}
-                            data-testid={`button-delete-package-${pkg.id}`}
-                            className="px-3 py-1.5 bg-[#FEF2F2] text-[#EF4444] text-xs font-bold border-2 border-[#EF4444] rounded-lg hover:bg-[#EF4444] hover:text-white transition-all disabled:opacity-60 flex items-center gap-1"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Delete
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <Suspense fallback={<div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>}>
+                <PackagesTab userId={user.id} />
+              </Suspense>
             )}
 
-            {/* Availability tab (provider only) */}
             {activeTab === "availability" && user.role === "provider" && (
-              <div className="space-y-6">
-                <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
-                  <h2 className="font-display font-black text-[#111827] text-xl mb-5" data-testid="text-availability-title">Availability Settings</h2>
-
-                  <div className="space-y-6">
-                    <div>
-                      <label className="block text-sm font-bold text-[#111827] mb-3">Working Days</label>
-                      <div className="flex gap-2 flex-wrap">
-                        {DAYS_OF_WEEK.map(day => {
-                          const isSelected = availabilityForm.availableDays.includes(day);
-                          return (
-                            <button
-                              key={day}
-                              type="button"
-                              data-testid={`button-day-${day}`}
-                              onClick={() => {
-                                setAvailabilityForm(f => ({
-                                  ...f,
-                                  availableDays: isSelected
-                                    ? f.availableDays.filter(d => d !== day)
-                                    : [...f.availableDays, day],
-                                }));
-                              }}
-                              className={`px-4 py-2.5 border-2 rounded-xl font-bold text-sm transition-all ${isSelected ? "bg-[#FF6A00] text-white border-[#111827]" : "bg-white text-[#6B7280] border-[#E5E7EB] hover:border-[#111827]"}`}
-                            >
-                              {day}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-bold text-[#111827] mb-1.5">Start Time</label>
-                        <input
-                          type="time"
-                          data-testid="input-time-start"
-                          value={availabilityForm.availableTimeStart}
-                          onChange={e => setAvailabilityForm(f => ({ ...f, availableTimeStart: e.target.value }))}
-                          className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-bold text-[#111827] mb-1.5">End Time</label>
-                        <input
-                          type="time"
-                          data-testid="input-time-end"
-                          value={availabilityForm.availableTimeEnd}
-                          onChange={e => setAvailabilityForm(f => ({ ...f, availableTimeEnd: e.target.value }))}
-                          className="w-full px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between p-4 bg-[#F9FAFB] border-2 border-[#E5E7EB] rounded-xl">
-                      <div>
-                        <div className="font-bold text-[#111827] text-sm flex items-center gap-2">
-                          <Zap className="w-4 h-4 text-[#22C55E]" />
-                          Available Now
-                        </div>
-                        <p className="text-xs text-[#6B7280] mt-0.5">Show customers you're ready to work right now</p>
-                      </div>
-                      <Switch
-                        data-testid="switch-available-now"
-                        checked={availabilityForm.availableNow}
-                        onCheckedChange={(checked) => setAvailabilityForm(f => ({ ...f, availableNow: checked }))}
-                      />
-                    </div>
-
-                    <button
-                      onClick={() => saveAvailability.mutate(availabilityForm)}
-                      disabled={saveAvailability.isPending}
-                      data-testid="button-save-availability"
-                      className="w-full py-3 bg-[#111827] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
-                    >
-                      {saveAvailability.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      {saveAvailability.isPending ? "Saving..." : "Save Availability"}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <Suspense fallback={<div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>}>
+                <AvailabilityTab userId={user.id} />
+              </Suspense>
             )}
 
-            {/* Leaderboard tab (both roles) */}
             {activeTab === "leaderboard" && (
-              <div className="space-y-6">
-                <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
-                  <h2 className="font-display font-black text-[#111827] text-xl mb-5" data-testid="text-leaderboard-title">Monthly Leaderboard</h2>
-
-                  <div className="mb-6">
-                    <label className="block text-sm font-bold text-[#111827] mb-1.5">Select City</label>
-                    <select
-                      data-testid="select-leaderboard-city"
-                      value={leaderboardCity}
-                      onChange={e => setLeaderboardCity(e.target.value)}
-                      className="w-full max-w-xs px-4 py-2.5 border-2 border-[#111827] rounded-xl text-[#111827] focus:outline-none focus:border-[#FF6A00] bg-white"
-                    >
-                      {LEADERBOARD_CITIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-                    </select>
-                  </div>
-
-                  {leaderboardLoading ? (
-                    <div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>
-                  ) : leaderboard.length === 0 ? (
-                    <div className="text-center py-8">
-                      <Trophy className="w-10 h-10 text-[#D1D5DB] mx-auto mb-2" />
-                      <p className="text-[#6B7280] font-medium">No providers found in {leaderboardCity} yet.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {leaderboard.map((entry: any, idx: number) => {
-                        const isCurrentUser = user.id === entry.providerId;
-                        const medalColors = ["#FFD700", "#C0C0C0", "#CD7F32"];
-                        const medal = idx < 3 ? medalColors[idx] : null;
-                        return (
-                          <div
-                            key={entry.providerId}
-                            data-testid={`leaderboard-entry-${entry.providerId}`}
-                            className={`flex items-center gap-4 p-4 rounded-xl border-2 transition-all ${isCurrentUser ? "bg-[#FFF7ED] border-[#FF6A00]" : "bg-[#F9FAFB] border-[#E5E7EB]"}`}
-                          >
-                            <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-lg shrink-0" style={{ backgroundColor: medal || "#F3F4F6", color: medal ? "#111827" : "#6B7280" }}>
-                              {idx < 3 ? <Trophy className="w-5 h-5" /> : idx + 1}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="font-bold text-[#111827] text-sm truncate">
-                                {entry.name}
-                                {isCurrentUser && <span className="ml-2 text-[#FF6A00] text-xs">(You)</span>}
-                              </div>
-                              <div className="text-xs text-[#6B7280] mt-0.5">{entry.city}</div>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <div className="font-black text-[#111827] text-sm">{entry.completedJobs} jobs</div>
-                              <div className="flex items-center gap-1 text-xs text-[#6B7280] justify-end">
-                                <Star className="w-3 h-3 fill-[#FF6A00] text-[#FF6A00]" />
-                                {entry.rating?.toFixed(1) || "0.0"}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <Suspense fallback={<div className="flex justify-center py-10"><div className="w-10 h-10 border-4 border-[#FF6A00] border-t-transparent rounded-full animate-spin" /></div>}>
+                <LeaderboardTab userId={user.id} />
+              </Suspense>
             )}
           </div>
         </div>

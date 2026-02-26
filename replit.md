@@ -106,12 +106,21 @@ The Supabase DB schema differs from the app data model in several places:
 - `server/supabase-storage.ts` — All database operations with Supabase
 - `server/supabase.ts` — Supabase client initialization
 - `server/routes.ts` — API route definitions
+- `server/index.ts` — Express server entry point (includes SIGHUP handler to prevent esbuild crashes)
 - `client/src/components/AuthModal.tsx` — Login/register modal with differentiated errors
 - `client/src/components/Navigation.tsx` — Top navigation with auth state
 - `client/src/pages/Dashboard.tsx` — Customer/provider dashboard with service creation
+- `client/src/components/dashboard/PackagesTab.tsx` — Lazy-loaded packages management tab
+- `client/src/components/dashboard/AvailabilityTab.tsx` — Lazy-loaded availability settings tab
+- `client/src/components/dashboard/LeaderboardTab.tsx` — Lazy-loaded monthly leaderboard tab
 - `client/src/pages/ServiceDetail.tsx` — Service page with booking form and reviews
 - `client/src/lib/auth.ts` — Authentication utilities
 - `shared/schema.ts` — Database models and Zod schemas
+
+## Server Stability Notes
+
+- `server/index.ts` intercepts SIGHUP signals with a no-op handler. The Replit environment sends SIGHUP signals periodically which would otherwise propagate to esbuild's child process, killing it. When esbuild dies, Vite's custom error logger in `server/vite.ts` calls `process.exit(1)`, crashing the server. The SIGHUP handler prevents this cascade.
+- Dashboard tabs (Packages, Availability, Leaderboard) are extracted into separate lazy-loaded components to reduce Vite's initial module transform memory footprint.
 
 ## Environment Variables
 
