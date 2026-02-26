@@ -52,8 +52,10 @@ export interface Promotion {
   id?: string;
   providerId: string;
   level: "basic" | "featured" | "premium";
+  days: number;
   expiryDate: string;
   amountPaid: number;
+  status: "pending_payment" | "active" | "expired";
   createdAt: string;
 }
 
@@ -194,8 +196,10 @@ class PlatformData {
     const row = {
       provider_id: promo.providerId,
       level: promo.level,
+      days: promo.days,
       expiry_date: promo.expiryDate,
       amount_paid: promo.amountPaid,
+      status: promo.status || "pending_payment",
       created_at: promo.createdAt,
     };
     const { data, error } = await supabase.from("promotions").insert(row).select().single();
@@ -206,11 +210,33 @@ class PlatformData {
   async getActivePromotions(): Promise<Promotion[]> {
     const now = new Date().toISOString();
     if (this.useFallback) {
-      return Array.from(this.promotionsMap.values()).filter(p => p.expiryDate > now);
+      return Array.from(this.promotionsMap.values()).filter(p => p.status === "active" && p.expiryDate > now);
     }
-    const { data, error } = await supabase.from("promotions").select("*").gt("expiry_date", now);
+    const { data, error } = await supabase.from("promotions").select("*").eq("status", "active").gt("expiry_date", now);
     if (error) throw error;
     return (data || []).map(this.mapPromotion);
+  }
+
+  async getAllPromotions(): Promise<Promotion[]> {
+    if (this.useFallback) {
+      return Array.from(this.promotionsMap.values());
+    }
+    const { data, error } = await supabase.from("promotions").select("*").order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data || []).map(this.mapPromotion);
+  }
+
+  async updatePromotionStatus(promoId: string, status: "pending_payment" | "active" | "expired"): Promise<Promotion | undefined> {
+    if (this.useFallback) {
+      const promo = this.promotionsMap.get(promoId);
+      if (!promo) return undefined;
+      promo.status = status;
+      this.promotionsMap.set(promoId, promo);
+      return promo;
+    }
+    const { data, error } = await supabase.from("promotions").update({ status }).eq("id", promoId).select().single();
+    if (error) throw error;
+    return this.mapPromotion(data);
   }
 
   private mapProviderMeta(row: any): ProviderMetadata {
@@ -262,8 +288,10 @@ class PlatformData {
       id: row.id,
       providerId: row.provider_id,
       level: row.level,
+      days: row.days || 0,
       expiryDate: row.expiry_date,
       amountPaid: row.amount_paid,
+      status: row.status || "pending_payment",
       createdAt: row.created_at,
     };
   }

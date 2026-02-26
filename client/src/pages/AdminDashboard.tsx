@@ -78,6 +78,7 @@ export default function AdminDashboard() {
   const { data: users = [], isLoading: usersLoading } = useQuery<AdminUser[]>({ queryKey: ["/api/admin/users"] });
   const { data: pendingProviders = [], isLoading: pendingLoading } = useQuery<PendingProvider[]>({ queryKey: ["/api/admin/pending-providers"] });
   const { data: commissions = [], isLoading: commissionsLoading } = useQuery<CommissionBooking[]>({ queryKey: ["/api/admin/commissions"] });
+  const { data: promotions = [], isLoading: promotionsLoading } = useQuery<any[]>({ queryKey: ["/api/admin/promotions"] });
 
   const roleMutation = useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) =>
@@ -116,6 +117,24 @@ export default function AdminDashboard() {
       toast({ title: "Commission marked as paid" });
     },
     onError: (e: any) => toast({ title: "Failed to update commission", description: e.message, variant: "destructive" }),
+  });
+
+  const activatePromoMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/promotions/${id}/activate`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/admin/promotions"] });
+      toast({ title: "Promotion activated! Provider's services are now promoted." });
+    },
+    onError: (e: any) => toast({ title: "Failed to activate promotion", description: e.message, variant: "destructive" }),
+  });
+
+  const rejectPromoMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/promotions/${id}/reject`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/admin/promotions"] });
+      toast({ title: "Promotion request rejected" });
+    },
+    onError: (e: any) => toast({ title: "Failed to reject promotion", description: e.message, variant: "destructive" }),
   });
 
   const filtered = users.filter(u =>
@@ -165,6 +184,9 @@ export default function AdminDashboard() {
             </TabsTrigger>
             <TabsTrigger value="commissions" className="data-[state=active]:bg-[#FF6A00] data-[state=active]:text-white font-bold px-4 py-2 rounded-lg">
               Commissions
+            </TabsTrigger>
+            <TabsTrigger value="promotions" className="data-[state=active]:bg-[#FF6A00] data-[state=active]:text-white font-bold px-4 py-2 rounded-lg">
+              Promotions {promotions.filter((p: any) => p.status === "pending_payment").length > 0 && <span className="ml-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">{promotions.filter((p: any) => p.status === "pending_payment").length}</span>}
             </TabsTrigger>
           </TabsList>
 
@@ -376,6 +398,91 @@ export default function AdminDashboard() {
                               >
                                 <DollarSign className="w-4 h-4 mr-1" /> Mark Paid
                               </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="promotions">
+            <div className="bg-white rounded-2xl border-2 border-[#111827] shadow-[0_4px_0_#111827] overflow-hidden">
+              <div className="px-6 py-4 border-b-2 border-[#111827]">
+                <h2 className="text-lg font-bold text-[#111827]">Promotion Requests</h2>
+                <p className="text-sm text-[#6B7280]">Activate promotions only after verifying payment has been received</p>
+              </div>
+
+              {promotionsLoading ? (
+                <div className="p-10 text-center text-[#6B7280]">Loading promotions...</div>
+              ) : promotions.length === 0 ? (
+                <div className="p-10 text-center text-[#6B7280]">No promotion requests yet.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB]">
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Provider</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Plan</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Amount</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Date</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Status</th>
+                        <th className="text-right px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E7EB]">
+                      {promotions.map((p: any) => (
+                        <tr key={p.id} className="hover:bg-[#F9FAFB] transition-colors" data-testid={`row-promotion-${p.id}`}>
+                          <td className="px-6 py-4">
+                            <div className="font-bold text-sm text-[#111827]">{p.providerName}</div>
+                            <div className="text-xs text-[#6B7280]">{p.providerEmail}</div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${
+                              p.level === "premium" ? "bg-[#FEF3C7] text-[#92400E]" :
+                              p.level === "featured" ? "bg-[#DBEAFE] text-[#1E40AF]" :
+                              "bg-[#F3F4F6] text-[#374151]"
+                            }`}>
+                              {p.level}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 font-bold text-sm text-[#111827]">PKR {p.amountPaid?.toLocaleString()}</td>
+                          <td className="px-6 py-4 text-sm text-[#6B7280]">{new Date(p.createdAt).toLocaleDateString()}</td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                              p.status === "active" ? "bg-[#D1FAE5] text-[#065F46]" :
+                              p.status === "pending_payment" ? "bg-[#FEF3C7] text-[#92400E]" :
+                              "bg-[#FEE2E2] text-[#991B1B]"
+                            }`}>
+                              {p.status === "pending_payment" ? "Awaiting Payment" : p.status === "active" ? "Active" : "Rejected"}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            {p.status === "pending_payment" && (
+                              <div className="flex items-center justify-end gap-2">
+                                <Button
+                                  size="sm"
+                                  onClick={() => activatePromoMutation.mutate(p.id)}
+                                  disabled={activatePromoMutation.isPending}
+                                  className="bg-[#22C55E] hover:bg-[#16A34A] text-white h-8"
+                                  data-testid={`button-activate-promo-${p.id}`}
+                                >
+                                  <CheckCircle className="w-4 h-4 mr-1" /> Activate
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => rejectPromoMutation.mutate(p.id)}
+                                  disabled={rejectPromoMutation.isPending}
+                                  className="border-2 border-red-300 text-red-600 hover:bg-red-50 h-8"
+                                  data-testid={`button-reject-promo-${p.id}`}
+                                >
+                                  <XCircle className="w-4 h-4 mr-1" /> Reject
+                                </Button>
+                              </div>
                             )}
                           </td>
                         </tr>

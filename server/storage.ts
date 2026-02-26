@@ -34,6 +34,8 @@ export interface IStorage {
   getJobProof(bookingId: string): Promise<JobProof | undefined>;
   createPromotion(promo: Promotion): Promise<Promotion>;
   getActivePromotions(): Promise<Promotion[]>;
+  getAllPromotions(): Promise<Promotion[]>;
+  updatePromotionStatus(promoId: string, status: "pending_payment" | "active" | "expired"): Promise<Promotion | undefined>;
   getAllProviderMeta(): Promise<ProviderMetadata[]>;
 }
 
@@ -67,6 +69,8 @@ const storageProxy: IStorage = {
   getJobProof: (id) => platformData.getJobProof(id),
   createPromotion: (promo) => platformData.createPromotion(promo),
   getActivePromotions: () => platformData.getActivePromotions(),
+  getAllPromotions: () => platformData.getAllPromotions(),
+  updatePromotionStatus: (id, status) => platformData.updatePromotionStatus(id, status),
   getAllProviderMeta: () => platformData.getAllProviderMeta(),
 };
 

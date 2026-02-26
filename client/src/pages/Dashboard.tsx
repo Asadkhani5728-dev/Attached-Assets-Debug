@@ -95,9 +95,6 @@ export default function DashboardPage() {
   const [viewingProof, setViewingProof] = useState<any>(null);
   const [trackingBooking, setTrackingBooking] = useState<any>(null);
   const [sharingLocationFor, setSharingLocationFor] = useState<Set<string>>(new Set());
-  const [promoPaymentStep, setPromoPaymentStep] = useState<"select" | "pay" | "done">("select");
-  const [promoCardForm, setPromoCardForm] = useState({ cardNumber: "", expiry: "", cvv: "", name: "" });
-  const [promoPaymentProcessing, setPromoPaymentProcessing] = useState(false);
 
   if (!user) {
     return (
@@ -200,15 +197,17 @@ export default function DashboardPage() {
     onError: (e: any) => toast({ title: "Failed to create service", description: e.message, variant: "destructive" }),
   });
 
+  const { data: myPromotions = [] } = useQuery<any[]>({ queryKey: ["/api/promotions/my", user.id], queryFn: () => fetch(`/api/promotions/my/${user.id}`).then(r => r.json()) });
+  const pendingPromo = myPromotions.find((p: any) => p.status === "pending_payment");
+
   const promoteService = useMutation({
     mutationFn: (data: any) => apiRequest("POST", "/api/promotions", data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/providers", user.id, "meta"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/services"] });
-      toast({ title: "Promotion activated! 🚀", description: "Your services are now being promoted." });
+      queryClient.invalidateQueries({ queryKey: ["/api/promotions/my", user.id] });
+      toast({ title: "Promotion request submitted!", description: "Your promotion will be activated once payment is verified by admin." });
       setSelectedPromo(null);
     },
-    onError: (e: any) => toast({ title: "Failed to activate promotion", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: "Failed to submit promotion request", description: e.message, variant: "destructive" }),
   });
 
   const handleCreateService = (e: FormEvent) => {
@@ -373,10 +372,10 @@ export default function DashboardPage() {
             {activeTab === "promote" && user.role === "provider" && (
               <div className="space-y-6">
                 <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill">
-                  <h2 className="font-display font-black text-[#111827] text-xl mb-4">Service Promotion</h2>
+                  <h2 className="font-display font-black text-[#111827] text-xl mb-4" data-testid="text-promotion-title">Service Promotion</h2>
                   
                   {providerMeta?.isPromoted ? (
-                    <div className="bg-[#F0FDF4] border-2 border-[#22C55E] rounded-xl p-4 mb-6">
+                    <div className="bg-[#F0FDF4] border-2 border-[#22C55E] rounded-xl p-4 mb-6" data-testid="status-promotion-active">
                       <div className="flex items-center gap-2 text-[#166534] font-bold">
                         <CheckCircle className="w-5 h-5" />
                         Active {providerMeta.promotionLevel.charAt(0).toUpperCase() + providerMeta.promotionLevel.slice(1)} Promotion
@@ -385,60 +384,104 @@ export default function DashboardPage() {
                         Your services are currently being promoted. Expiry: {new Date(providerMeta.promotionExpiry!).toLocaleDateString()}
                       </p>
                     </div>
+                  ) : pendingPromo ? (
+                    <div className="bg-[#FFFBEB] border-2 border-[#F59E0B] rounded-xl p-4 mb-6" data-testid="status-promotion-pending">
+                      <div className="flex items-center gap-2 text-[#92400E] font-bold">
+                        <Clock className="w-5 h-5" />
+                        Payment Verification Pending
+                      </div>
+                      <p className="text-[#92400E] text-sm mt-1">
+                        Your <span className="capitalize font-bold">{pendingPromo.level}</span> promotion request ({formatPKR(pendingPromo.amountPaid)}) is waiting for admin to verify your payment. Once confirmed, your services will be promoted.
+                      </p>
+                      <div className="mt-3 p-3 bg-white/50 rounded-lg border border-[#F59E0B]/30">
+                        <p className="text-xs text-[#92400E] font-medium">Payment Instructions:</p>
+                        <p className="text-xs text-[#6B7280] mt-1">Send {formatPKR(pendingPromo.amountPaid)} via JazzCash/EasyPaisa to: <span className="font-bold text-[#111827]">0300-1234567</span></p>
+                        <p className="text-xs text-[#6B7280]">Or bank transfer to: <span className="font-bold text-[#111827]">HBL 1234-5678-9012</span></p>
+                        <p className="text-xs text-[#6B7280] mt-1">After sending, admin will verify and activate your promotion.</p>
+                      </div>
+                    </div>
                   ) : (
                     <p className="text-[#6B7280] mb-6">Boost your visibility and reach more customers by promoting your services.</p>
                   )}
 
-                  <div className="grid md:grid-cols-3 gap-6">
-                    {[
-                      { level: "basic", days: 3, price: 500, desc: "Appears above non-promoted listings" },
-                      { level: "featured", days: 15, price: 1500, desc: "Appears above Basic promotions" },
-                      { level: "premium", days: 30, price: 3000, desc: "Appears at the very top" },
-                    ].map((plan) => (
-                      <div key={plan.level} className={`border-2 rounded-2xl p-5 flex flex-col transition-all ${selectedPromo === plan.level ? "border-[#FF6A00] bg-[#FFF7ED]" : "border-[#E5E7EB] hover:border-[#111827]"}`}>
-                        <div className="font-display font-black text-lg capitalize">{plan.level}</div>
-                        <div className="text-2xl font-black text-[#111827] mt-1">{formatPKR(plan.price)}</div>
-                        <div className="text-sm text-[#6B7280] font-medium mt-1">{plan.days} Days</div>
-                        <p className="text-sm mt-4 text-[#4B5563] flex-1">{plan.desc}</p>
-                        <button 
-                          onClick={() => setSelectedPromo(plan.level)}
-                          className={`mt-6 w-full py-2.5 font-bold rounded-xl border-2 transition-all ${selectedPromo === plan.level ? "bg-[#FF6A00] text-white border-[#111827]" : "bg-white text-[#111827] border-[#111827] shadow-skill-sm hover:shadow-skill-hover"}`}
-                        >
-                          {selectedPromo === plan.level ? "Selected" : "Select Plan"}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  {selectedPromo && (
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-8 pt-8 border-t-2 border-[#E5E7EB]">
-                      <h3 className="font-display font-black text-[#111827] text-lg mb-4">Payment Method</h3>
-                      <div className="mb-6">
-                        <div className="p-4 border-2 border-[#FF6A00] bg-[#FFF7ED] rounded-xl">
-                          <div className="font-bold text-sm">Online Payment</div>
-                          <div className="text-xs text-[#6B7280] mt-1">Pay securely online</div>
-                        </div>
+                  {!pendingPromo && !providerMeta?.isPromoted && (
+                    <>
+                      <div className="grid md:grid-cols-3 gap-6">
+                        {[
+                          { level: "basic", days: 3, price: 500, desc: "Appears above non-promoted listings" },
+                          { level: "featured", days: 15, price: 1500, desc: "Appears above Basic promotions" },
+                          { level: "premium", days: 30, price: 3000, desc: "Appears at the very top" },
+                        ].map((plan) => (
+                          <div key={plan.level} className={`border-2 rounded-2xl p-5 flex flex-col transition-all ${selectedPromo === plan.level ? "border-[#FF6A00] bg-[#FFF7ED]" : "border-[#E5E7EB] hover:border-[#111827]"}`} data-testid={`card-promo-${plan.level}`}>
+                            <div className="font-display font-black text-lg capitalize">{plan.level}</div>
+                            <div className="text-2xl font-black text-[#111827] mt-1">{formatPKR(plan.price)}</div>
+                            <div className="text-sm text-[#6B7280] font-medium mt-1">{plan.days} Days</div>
+                            <p className="text-sm mt-4 text-[#4B5563] flex-1">{plan.desc}</p>
+                            <button 
+                              onClick={() => setSelectedPromo(plan.level)}
+                              data-testid={`button-select-promo-${plan.level}`}
+                              className={`mt-6 w-full py-2.5 font-bold rounded-xl border-2 transition-all ${selectedPromo === plan.level ? "bg-[#FF6A00] text-white border-[#111827]" : "bg-white text-[#111827] border-[#111827] shadow-skill-sm hover:shadow-skill-hover"}`}
+                            >
+                              {selectedPromo === plan.level ? "Selected" : "Select Plan"}
+                            </button>
+                          </div>
+                        ))}
                       </div>
 
-                      <button
-                        onClick={() => {
-                          const plan = [{ level: "basic", days: 3, price: 500 }, { level: "featured", days: 15, price: 1500 }, { level: "premium", days: 30, price: 3000 }].find(p => p.level === selectedPromo);
-                          if (plan) {
-                            promoteService.mutate({
-                              providerId: user.id,
-                              level: plan.level,
-                              days: plan.days,
-                              amountPaid: plan.price,
-                              paymentMethod: "online"
-                            });
-                          }
-                        }}
-                        disabled={promoteService.isPending}
-                        className="w-full py-4 bg-[#111827] text-white font-black text-lg rounded-2xl shadow-skill hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
-                      >
-                        {promoteService.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Activate Promotion Now"}
-                      </button>
-                    </motion.div>
+                      {selectedPromo && (
+                        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-8 pt-8 border-t-2 border-[#E5E7EB]">
+                          <h3 className="font-display font-black text-[#111827] text-lg mb-4">How It Works</h3>
+                          <div className="space-y-3 mb-6">
+                            <div className="flex items-start gap-3">
+                              <div className="w-7 h-7 rounded-full bg-[#FF6A00] text-white flex items-center justify-center font-bold text-sm shrink-0">1</div>
+                              <div>
+                                <p className="font-bold text-sm text-[#111827]">Submit Promotion Request</p>
+                                <p className="text-xs text-[#6B7280]">Click below to request your selected promotion plan</p>
+                              </div>
+                            </div>
+                            <div className="flex items-start gap-3">
+                              <div className="w-7 h-7 rounded-full bg-[#FF6A00] text-white flex items-center justify-center font-bold text-sm shrink-0">2</div>
+                              <div>
+                                <p className="font-bold text-sm text-[#111827]">Send Payment</p>
+                                <p className="text-xs text-[#6B7280]">Transfer the amount via JazzCash, EasyPaisa, or bank transfer</p>
+                              </div>
+                            </div>
+                            <div className="flex items-start gap-3">
+                              <div className="w-7 h-7 rounded-full bg-[#22C55E] text-white flex items-center justify-center font-bold text-sm shrink-0">3</div>
+                              <div>
+                                <p className="font-bold text-sm text-[#111827]">Admin Verifies & Activates</p>
+                                <p className="text-xs text-[#6B7280]">Once payment is confirmed, your promotion goes live</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="bg-[#F9FAFB] border-2 border-[#E5E7EB] rounded-xl p-4 mb-6">
+                            <p className="text-sm font-bold text-[#111827]">Selected: <span className="capitalize text-[#FF6A00]">{selectedPromo}</span> Plan</p>
+                            <p className="text-sm text-[#6B7280]">Amount: {formatPKR([{ level: "basic", price: 500 }, { level: "featured", price: 1500 }, { level: "premium", price: 3000 }].find(p => p.level === selectedPromo)?.price || 0)}</p>
+                          </div>
+
+                          <button
+                            onClick={() => {
+                              const plan = [{ level: "basic", days: 3, price: 500 }, { level: "featured", days: 15, price: 1500 }, { level: "premium", days: 30, price: 3000 }].find(p => p.level === selectedPromo);
+                              if (plan) {
+                                promoteService.mutate({
+                                  providerId: user.id,
+                                  level: plan.level,
+                                  days: plan.days,
+                                  amountPaid: plan.price,
+                                });
+                              }
+                            }}
+                            disabled={promoteService.isPending}
+                            data-testid="button-submit-promotion"
+                            className="w-full py-4 bg-[#111827] text-white font-black text-lg rounded-2xl shadow-skill hover:shadow-skill-hover hover:translate-y-[1px] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+                          >
+                            {promoteService.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Submit Promotion Request"}
+                          </button>
+                          <p className="text-xs text-center text-[#6B7280] mt-3">Promotion will only activate after admin verifies your payment</p>
+                        </motion.div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

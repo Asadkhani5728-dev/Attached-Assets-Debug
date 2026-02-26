@@ -609,29 +609,86 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/promotions", async (req, res) => {
     try {
-      const { providerId, level, days, amountPaid, paymentMethod } = req.body;
+      const { providerId, level, days, amountPaid } = req.body;
       if (!providerId || !level || !days || !amountPaid) {
         return res.status(400).json({ message: "Missing required fields" });
       }
 
-      const expiryDate = new Date();
-      expiryDate.setDate(expiryDate.getDate() + days);
-
       const promo = await storage.createPromotion({
         providerId,
         level,
-        expiryDate: expiryDate.toISOString(),
+        days,
+        expiryDate: "",
         amountPaid,
+        status: "pending_payment",
         createdAt: new Date().toISOString(),
       });
 
-      // Update provider meta
-      await storage.updateProviderMeta(providerId, {
+      res.json(promo);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.get("/api/promotions/my/:providerId", async (req, res) => {
+    try {
+      const all = await storage.getAllPromotions();
+      const mine = all.filter(p => p.providerId === req.params.providerId);
+      res.json(mine);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.get("/api/admin/promotions", async (req, res) => {
+    try {
+      const all = await storage.getAllPromotions();
+      const enriched = await Promise.all(all.map(async (p) => {
+        const provider = await storage.getUser(p.providerId);
+        return { ...p, providerName: provider?.fullName || "Unknown", providerEmail: provider?.email || "" };
+      }));
+      res.json(enriched);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.patch("/api/admin/promotions/:id/activate", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      const adminUser = await storage.getUser(req.session.userId);
+      if (!adminUser || adminUser.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+
+      const allPromos = await storage.getAllPromotions();
+      const targetPromo = allPromos.find(p => p.id === req.params.id);
+      if (!targetPromo) return res.status(404).json({ message: "Promotion not found" });
+
+      const expiryDate = new Date();
+      expiryDate.setDate(expiryDate.getDate() + (targetPromo.days || 30));
+
+      const promo = await storage.updatePromotionStatus(req.params.id, "active");
+      if (!promo) return res.status(404).json({ message: "Promotion not found" });
+
+      await storage.updateProviderMeta(promo.providerId, {
         isPromoted: true,
-        promotionLevel: level,
+        promotionLevel: promo.level,
         promotionExpiry: expiryDate.toISOString(),
       });
 
+      res.json({ ...promo, expiryDate: expiryDate.toISOString() });
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.patch("/api/admin/promotions/:id/reject", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      const adminUser = await storage.getUser(req.session.userId);
+      if (!adminUser || adminUser.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+
+      const promo = await storage.updatePromotionStatus(req.params.id, "expired");
+      if (!promo) return res.status(404).json({ message: "Promotion not found" });
       res.json(promo);
     } catch (e: any) {
       res.status(500).json({ message: e.message });
