@@ -70,10 +70,10 @@ function mapBooking(row: any): Booking {
     scheduledTime: meta.scheduledTime ?? timePart,
     notes: meta.notes ?? null,
     totalPrice: row.price ?? 0,
-    address: row.address ?? "",
-    paymentMethod: row.payment_method ?? (meta.payment_method || "cash"),
-    commissionAmount: row.commission_amount ?? (meta.commission_amount || 0),
-    commissionStatus: row.commission_status ?? (meta.commission_status || "pending"),
+    address: meta.address ?? row.address ?? "",
+    paymentMethod: meta.payment_method ?? row.payment_method ?? "cash",
+    commissionAmount: meta.commission_amount ?? row.commission_amount ?? 0,
+    commissionStatus: meta.commission_status ?? row.commission_status ?? "pending",
     createdAt: row.created_at ?? new Date().toISOString(),
   };
 }
@@ -333,15 +333,12 @@ export class SupabaseStorage {
       status: data.status ?? "pending",
       scheduled_start: `${data.scheduledDate}T${data.scheduledTime}:00Z`,
       price: data.totalPrice,
-      currency: "USD",
-      address: data.address,
-      payment_method: data.paymentMethod ?? "cash",
-      commission_amount: data.commissionAmount ?? 0,
-      commission_status: data.commissionStatus ?? "pending",
+      currency: "PKR",
       metadata: {
         scheduledDate: data.scheduledDate,
         scheduledTime: data.scheduledTime,
         notes: data.notes ?? null,
+        address: data.address,
         payment_method: data.paymentMethod ?? "cash",
         commission_amount: data.commissionAmount ?? 0,
         commission_status: data.commissionStatus ?? "pending",
@@ -362,15 +359,24 @@ export class SupabaseStorage {
     const row: any = {};
     if (updates.status !== undefined) row.status = updates.status;
     if (updates.totalPrice !== undefined) row.price = updates.totalPrice;
-    if (updates.address !== undefined) row.address = updates.address;
-    if (updates.paymentMethod !== undefined) row.payment_method = updates.paymentMethod;
-    if (updates.commissionAmount !== undefined) row.commission_amount = updates.commissionAmount;
-    if (updates.commissionStatus !== undefined) row.commission_status = updates.commissionStatus;
-    
-    // Update metadata as well to keep it in sync if needed
+
     const { data: current } = await supabase.from("bookings").select("metadata").eq("id", id).maybeSingle();
-    const newMetadata = { ...(current?.metadata || {}), ...updates };
-    row.metadata = newMetadata;
+    const existingMeta = current?.metadata || {};
+    const metaUpdates: any = {};
+    if (updates.address !== undefined) metaUpdates.address = updates.address;
+    if (updates.paymentMethod !== undefined) metaUpdates.payment_method = updates.paymentMethod;
+    if (updates.commissionAmount !== undefined) metaUpdates.commission_amount = updates.commissionAmount;
+    if (updates.commissionStatus !== undefined) metaUpdates.commission_status = updates.commissionStatus;
+    if (updates.notes !== undefined) metaUpdates.notes = updates.notes;
+    if (updates.scheduledDate !== undefined) {
+      metaUpdates.scheduledDate = updates.scheduledDate;
+      row.scheduled_start = `${updates.scheduledDate}T${updates.scheduledTime || existingMeta.scheduledTime || '00:00'}:00Z`;
+    }
+    if (updates.scheduledTime !== undefined) {
+      metaUpdates.scheduledTime = updates.scheduledTime;
+      row.scheduled_start = `${updates.scheduledDate || existingMeta.scheduledDate || '2026-01-01'}T${updates.scheduledTime}:00Z`;
+    }
+    row.metadata = { ...existingMeta, ...metaUpdates };
 
     const { data, error } = await supabase.from("bookings").update(row).eq("id", id).select().maybeSingle();
     if (error) throw error;
