@@ -95,6 +95,9 @@ export default function DashboardPage() {
   const [viewingProof, setViewingProof] = useState<any>(null);
   const [trackingBooking, setTrackingBooking] = useState<any>(null);
   const [sharingLocationFor, setSharingLocationFor] = useState<Set<string>>(new Set());
+  const [promoPaymentStep, setPromoPaymentStep] = useState<"select" | "pay" | "done">("select");
+  const [promoCardForm, setPromoCardForm] = useState({ cardNumber: "", expiry: "", cvv: "", name: "" });
+  const [promoPaymentProcessing, setPromoPaymentProcessing] = useState(false);
 
   if (!user) {
     return (
