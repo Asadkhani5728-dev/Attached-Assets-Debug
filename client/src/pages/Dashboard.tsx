@@ -91,7 +91,7 @@ export default function DashboardPage() {
   const [selectedPromo, setSelectedPromo] = useState<string | null>(null);
   const [promoPaymentMethod, setPromoPaymentMethod] = useState<string>("cash");
   const [selectedBookingForProof, setSelectedBookingForProof] = useState<any>(null);
-  const [proofForm, setProofForm] = useState({ beforePhotoUrl: "", afterPhotoUrl: "", description: "" });
+  const [proofForm, setProofForm] = useState({ beforePhotoUrl: "", afterPhotoUrl: "", videoUrl: "", description: "" });
   const [viewingProof, setViewingProof] = useState<any>(null);
   const [trackingBooking, setTrackingBooking] = useState<any>(null);
   const [sharingLocationFor, setSharingLocationFor] = useState<Set<string>>(new Set());
@@ -168,7 +168,7 @@ export default function DashboardPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
       setSelectedBookingForProof(null);
-      setProofForm({ beforePhotoUrl: "", afterPhotoUrl: "", description: "" });
+      setProofForm({ beforePhotoUrl: "", afterPhotoUrl: "", videoUrl: "", description: "" });
       toast({ title: "Job marked as complete!", description: "Proof has been uploaded successfully." });
     },
     onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
@@ -828,7 +828,7 @@ export default function DashboardPage() {
             </div>
             <div>
               <DialogTitle className="text-white font-display font-black text-xl">Job Completion Proof</DialogTitle>
-              <DialogDescription className="text-white/60 text-xs">Please upload photos of the work completed.</DialogDescription>
+              <DialogDescription className="text-white/60 text-xs">Upload before/after photos and completion video before marking complete.</DialogDescription>
             </div>
           </div>
           
@@ -863,6 +863,22 @@ export default function DashboardPage() {
               </div>
 
               <div className="space-y-2">
+                <Label htmlFor="videoUrl" className="text-sm font-bold text-[#111827]">Completion Video URL (Required)</Label>
+                <div className="relative">
+                  <Input 
+                    id="videoUrl" 
+                    placeholder="https://example.com/video.mp4" 
+                    value={proofForm.videoUrl}
+                    onChange={(e) => setProofForm(prev => ({ ...prev, videoUrl: e.target.value }))}
+                    className="border-2 border-[#111827] rounded-xl pl-10 focus:ring-[#FF6A00] focus:border-[#FF6A00]"
+                    data-testid="input-proof-video"
+                  />
+                  <Camera className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                </div>
+                <p className="text-xs text-[#6B7280]">Upload a short video showing the completed work</p>
+              </div>
+
+              <div className="space-y-2">
                 <Label htmlFor="description" className="text-sm font-bold text-[#111827]">Short Description</Label>
                 <Textarea 
                   id="description" 
@@ -870,13 +886,14 @@ export default function DashboardPage() {
                   value={proofForm.description}
                   onChange={(e) => setProofForm(prev => ({ ...prev, description: e.target.value }))}
                   className="border-2 border-[#111827] rounded-xl min-h-[100px] focus:ring-[#FF6A00] focus:border-[#FF6A00] resize-none"
+                  data-testid="textarea-proof-description"
                 />
               </div>
             </div>
 
             <Button 
-              onClick={() => submitProof.mutate({ id: selectedBookingForProof?.id, data: proofForm })}
-              disabled={submitProof.isPending || !proofForm.beforePhotoUrl || !proofForm.afterPhotoUrl}
+              onClick={() => submitProof.mutate({ id: selectedBookingForProof?.id, data: { ...proofForm, videoUrl: proofForm.videoUrl } })}
+              disabled={submitProof.isPending || !proofForm.beforePhotoUrl || !proofForm.afterPhotoUrl || !proofForm.videoUrl}
               className="w-full py-6 bg-[#FF6A00] hover:bg-[#FF6A00]/90 text-white font-black text-base border-2 border-[#111827] rounded-xl shadow-[0_4px_0_#111827] active:shadow-none active:translate-y-1 transition-all flex items-center justify-center gap-2"
             >
               {submitProof.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
@@ -923,12 +940,22 @@ export default function DashboardPage() {
               </div>
             </div>
 
+            {viewingProof?.videoUrl && (
+              <div className="space-y-2">
+                <p className="text-xs font-black text-[#6B7280] uppercase tracking-wider">Completion Video</p>
+                <div className="rounded-2xl border-2 border-[#111827] overflow-hidden bg-[#F3F4F6]">
+                  <video controls className="w-full max-h-[300px]" data-testid="video-proof">
+                    <source src={viewingProof.videoUrl} />
+                    <a href={viewingProof.videoUrl} target="_blank" rel="noopener noreferrer" className="block p-4 text-center text-[#FF6A00] font-bold underline">
+                      Open Video
+                    </a>
+                  </video>
+                </div>
+              </div>
+            )}
+
             <div className="bg-[#F9FAFB] border-2 border-[#E5E7EB] rounded-2xl p-4">
-              <p className="text-xs font-black text-[#6B7280] uppercase tracking-wider mb-2">Completion Details</p>
-              <p className="text-[#111827] font-medium leading-relaxed">
-                {viewingProof?.videoUrl || "No details provided."}
-              </p>
-              <div className="mt-4 pt-4 border-t border-[#E5E7EB] flex items-center justify-between text-[10px] font-bold text-[#9CA3AF]">
+              <div className="flex items-center justify-between text-[10px] font-bold text-[#9CA3AF]">
                 <span>COMPLETED ON</span>
                 <span>{viewingProof?.createdAt ? new Date(viewingProof.createdAt).toLocaleDateString() : "N/A"}</span>
               </div>

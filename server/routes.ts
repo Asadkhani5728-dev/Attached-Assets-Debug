@@ -370,11 +370,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const { beforePhotoUrl, afterPhotoUrl, videoUrl, description } = req.body;
       const bookingId = req.params.id;
 
+      if (!beforePhotoUrl || !afterPhotoUrl || !videoUrl) {
+        return res.status(400).json({ message: "Before photo, after photo, and completion video are all required." });
+      }
+
       const proof = await storage.createJobProof({
         bookingId,
-        beforePhotoUrl: beforePhotoUrl || null,
-        afterPhotoUrl: afterPhotoUrl || null,
-        videoUrl: videoUrl || null,
+        beforePhotoUrl,
+        afterPhotoUrl,
+        videoUrl,
         createdAt: new Date().toISOString(),
       });
 
