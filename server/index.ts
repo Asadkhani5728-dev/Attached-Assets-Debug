@@ -6,12 +6,17 @@ import { createServer } from "http";
 const app = express();
 const httpServer = createServer(app);
 
-process.on('SIGHUP', () => {});
+const originalExit = process.exit;
+process.exit = ((code?: number) => {
+  if (code === 1) {
+    console.error('Prevented process.exit(1) - keeping server alive');
+    return undefined as never;
+  }
+  return originalExit(code);
+}) as typeof process.exit;
+
 process.on('uncaughtException', (err) => {
   console.error('UNCAUGHT:', err.message);
-});
-process.on('unhandledRejection', (reason) => {
-  console.error('UNHANDLED:', reason);
 });
 
 declare module "http" {

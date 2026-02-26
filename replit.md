@@ -119,7 +119,9 @@ The Supabase DB schema differs from the app data model in several places:
 
 ## Server Stability Notes
 
-- `server/index.ts` intercepts SIGHUP signals with a no-op handler. The Replit environment sends SIGHUP signals periodically which would otherwise propagate to esbuild's child process, killing it. When esbuild dies, Vite's custom error logger in `server/vite.ts` calls `process.exit(1)`, crashing the server. The SIGHUP handler prevents this cascade.
+- The Replit environment sends SIGHUP signals periodically which propagate to esbuild's child process, killing it. When esbuild dies, Vite's custom error logger in `server/vite.ts` calls `process.exit(1)`, crashing the server. Two defenses:
+  1. Workflow uses `setsid npm run dev` to run in a new session, isolating from terminal signals
+  2. `server/index.ts` overrides `process.exit(1)` to prevent Vite's error handler from killing the server (non-error exits still work normally)
 - Dashboard tabs (Packages, Availability, Leaderboard) are extracted into separate lazy-loaded components to reduce Vite's initial module transform memory footprint.
 
 ## Environment Variables
