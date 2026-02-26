@@ -34,8 +34,17 @@ CREATE TABLE IF NOT EXISTS promotions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   provider_id VARCHAR NOT NULL REFERENCES users(id),
   level TEXT NOT NULL,
+  days INTEGER DEFAULT 0,
   expiry_date TEXT NOT NULL,
   amount_paid REAL NOT NULL,
+  status TEXT DEFAULT 'pending_payment',
   created_at TEXT NOT NULL
 );
 ALTER TABLE promotions DISABLE ROW LEVEL SECURITY;
+
+-- Add listing_status to services table
+ALTER TABLE services ADD COLUMN IF NOT EXISTS listing_status TEXT DEFAULT 'approved';
+
+-- Add status and days columns to promotions (if table already exists)
+ALTER TABLE promotions ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending_payment';
+ALTER TABLE promotions ADD COLUMN IF NOT EXISTS days INTEGER DEFAULT 0;

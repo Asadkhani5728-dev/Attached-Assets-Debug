@@ -79,6 +79,7 @@ export default function AdminDashboard() {
   const { data: pendingProviders = [], isLoading: pendingLoading } = useQuery<PendingProvider[]>({ queryKey: ["/api/admin/pending-providers"] });
   const { data: commissions = [], isLoading: commissionsLoading } = useQuery<CommissionBooking[]>({ queryKey: ["/api/admin/commissions"] });
   const { data: promotions = [], isLoading: promotionsLoading } = useQuery<any[]>({ queryKey: ["/api/admin/promotions"] });
+  const { data: pendingServices = [], isLoading: pendingServicesLoading } = useQuery<any[]>({ queryKey: ["/api/admin/pending-services"] });
 
   const roleMutation = useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) =>
@@ -117,6 +118,25 @@ export default function AdminDashboard() {
       toast({ title: "Commission marked as paid" });
     },
     onError: (e: any) => toast({ title: "Failed to update commission", description: e.message, variant: "destructive" }),
+  });
+
+  const approveServiceMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/services/${id}/approve`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/admin/pending-services"] });
+      qc.invalidateQueries({ queryKey: ["/api/admin/stats"] });
+      toast({ title: "Service listing approved and now visible to customers" });
+    },
+    onError: (e: any) => toast({ title: "Failed to approve service", description: e.message, variant: "destructive" }),
+  });
+
+  const rejectServiceMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/services/${id}/reject`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/admin/pending-services"] });
+      toast({ title: "Service listing rejected" });
+    },
+    onError: (e: any) => toast({ title: "Failed to reject service", description: e.message, variant: "destructive" }),
   });
 
   const activatePromoMutation = useMutation({
@@ -184,6 +204,9 @@ export default function AdminDashboard() {
             </TabsTrigger>
             <TabsTrigger value="commissions" className="data-[state=active]:bg-[#FF6A00] data-[state=active]:text-white font-bold px-4 py-2 rounded-lg">
               Commissions
+            </TabsTrigger>
+            <TabsTrigger value="services" className="data-[state=active]:bg-[#FF6A00] data-[state=active]:text-white font-bold px-4 py-2 rounded-lg">
+              Service Listings {pendingServices.length > 0 && <span className="ml-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">{pendingServices.length}</span>}
             </TabsTrigger>
             <TabsTrigger value="promotions" className="data-[state=active]:bg-[#FF6A00] data-[state=active]:text-white font-bold px-4 py-2 rounded-lg">
               Promotions {promotions.filter((p: any) => p.status === "pending_payment").length > 0 && <span className="ml-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">{promotions.filter((p: any) => p.status === "pending_payment").length}</span>}
@@ -404,6 +427,83 @@ export default function AdminDashboard() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="services">
+            <div className="bg-white rounded-2xl border-2 border-[#111827] shadow-[0_4px_0_#111827] overflow-hidden">
+              <div className="px-6 py-4 border-b-2 border-[#111827]">
+                <h2 className="text-lg font-bold text-[#111827]">Pending Service Listings</h2>
+                <p className="text-sm text-[#6B7280]">Review and approve new service listings from verified providers</p>
+              </div>
+
+              {pendingServicesLoading ? (
+                <div className="p-10 text-center text-[#6B7280]">Loading pending services...</div>
+              ) : pendingServices.length === 0 ? (
+                <div className="p-10 text-center text-[#6B7280]">No pending service listings.</div>
+              ) : (
+                <div className="divide-y divide-[#E5E7EB]">
+                  {pendingServices.map((s: any) => (
+                    <div key={s.id} className="p-5 hover:bg-[#F9FAFB] transition-colors" data-testid={`row-pending-service-${s.id}`}>
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            {s.image && <img src={s.image} alt={s.title} className="w-16 h-12 object-cover rounded-lg border-2 border-[#E5E7EB]" />}
+                            <div>
+                              <h3 className="font-bold text-[#111827]">{s.title}</h3>
+                              <p className="text-xs text-[#6B7280]">by {s.providerName} ({s.providerEmail})</p>
+                            </div>
+                          </div>
+                          <p className="text-sm text-[#4B5563] mb-2 line-clamp-2">{s.description}</p>
+                          <div className="flex flex-wrap gap-2 text-xs">
+                            <span className="px-2 py-0.5 bg-[#F3F4F6] rounded-full font-medium capitalize">{s.category?.replace("-", " ")}</span>
+                            <span className="px-2 py-0.5 bg-[#DBEAFE] text-[#1E40AF] rounded-full font-bold">PKR {s.price?.toLocaleString()}</span>
+                            <span className="px-2 py-0.5 bg-[#F3F4F6] rounded-full">{s.location}</span>
+                            <span className={`px-2 py-0.5 rounded-full font-medium ${s.verificationStatus === "approved" ? "bg-[#D1FAE5] text-[#065F46]" : "bg-[#FEF3C7] text-[#92400E]"}`}>
+                              ID: {s.verificationStatus}
+                            </span>
+                          </div>
+                          {(s.documentUrl || s.selfieUrl) && (
+                            <div className="flex gap-2 mt-2">
+                              {s.documentUrl && (
+                                <a href={s.documentUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 underline flex items-center gap-1">
+                                  <FileText className="w-3 h-3" /> View ID Document
+                                </a>
+                              )}
+                              {s.selfieUrl && (
+                                <a href={s.selfieUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 underline flex items-center gap-1">
+                                  <Eye className="w-3 h-3" /> View Selfie
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            onClick={() => approveServiceMutation.mutate(s.id)}
+                            disabled={approveServiceMutation.isPending}
+                            className="bg-[#22C55E] hover:bg-[#16A34A] text-white h-8"
+                            data-testid={`button-approve-service-${s.id}`}
+                          >
+                            <CheckCircle className="w-4 h-4 mr-1" /> Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => rejectServiceMutation.mutate(s.id)}
+                            disabled={rejectServiceMutation.isPending}
+                            className="border-2 border-red-300 text-red-600 hover:bg-red-50 h-8"
+                            data-testid={`button-reject-service-${s.id}`}
+                          >
+                            <XCircle className="w-4 h-4 mr-1" /> Reject
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

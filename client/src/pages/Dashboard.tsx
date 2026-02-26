@@ -192,7 +192,7 @@ export default function DashboardPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/services"] });
       setShowAddService(false);
       setServiceForm(EMPTY_SERVICE_FORM);
-      toast({ title: "Service listed! 🎉", description: "Your new service is now live on SkillServ." });
+      toast({ title: "Service submitted!", description: "Your service listing is pending admin approval. It will go live once approved." });
     },
     onError: (e: any) => toast({ title: "Failed to create service", description: e.message, variant: "destructive" }),
   });
@@ -581,12 +581,34 @@ export default function DashboardPage() {
             {/* Services tab (provider only) */}
             {activeTab === "services" && user.role === "provider" && (
               <div className="space-y-4">
+                {(!providerMeta?.documentUrl || !providerMeta?.selfieUrl) && (
+                  <div className="bg-[#FEF2F2] border-2 border-[#EF4444] rounded-[20px] p-5" data-testid="alert-id-verification-required">
+                    <div className="flex items-center gap-2 text-[#991B1B] font-bold mb-2">
+                      <AlertCircle className="w-5 h-5" />
+                      ID Verification Required
+                    </div>
+                    <p className="text-sm text-[#991B1B] mb-3">
+                      You must complete ID verification before you can create service listings. Please upload your ID document and selfie photo.
+                    </p>
+                    <a href="/provider-registration" className="inline-flex items-center gap-2 px-4 py-2 bg-[#111827] text-white font-bold rounded-xl text-sm hover:bg-[#374151] transition-colors" data-testid="link-provider-registration">
+                      <FileCheck className="w-4 h-4" />
+                      Complete Verification
+                    </a>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between">
                   <h2 className="font-display font-black text-[#111827] text-xl">{t.dashboard.myServices}</h2>
-                  <button onClick={() => setShowAddService(s => !s)} data-testid="button-add-service" className="flex items-center gap-2 px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all text-sm">
-                    {showAddService ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                    {showAddService ? t.serviceDetail.cancel : t.dashboard.addService}
-                  </button>
+                  {providerMeta?.documentUrl && providerMeta?.selfieUrl ? (
+                    <button onClick={() => setShowAddService(s => !s)} data-testid="button-add-service" className="flex items-center gap-2 px-4 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover hover:translate-y-[1px] transition-all text-sm">
+                      {showAddService ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                      {showAddService ? t.serviceDetail.cancel : t.dashboard.addService}
+                    </button>
+                  ) : (
+                    <div className="px-4 py-2.5 bg-[#E5E7EB] text-[#9CA3AF] font-bold border-2 border-[#D1D5DB] rounded-xl text-sm cursor-not-allowed" data-testid="button-add-service-disabled">
+                      ID Verification Needed
+                    </div>
+                  )}
                 </div>
 
                 <AnimatePresence>
@@ -750,10 +772,20 @@ export default function DashboardPage() {
                           ) : (
                             <div className="w-full h-full bg-[#F6F7C4] flex items-center justify-center text-3xl">🔧</div>
                           )}
-                          <div className="absolute top-2 right-2">
-                            <div className={`px-2 py-1 rounded-full text-xs font-bold border-2 border-[#111827] ${svc.available ? "bg-[#F0FDF4] text-[#22C55E]" : "bg-[#FEF2F2] text-[#EF4444]"}`}>
-                              {svc.available ? "Active" : "Hidden"}
-                            </div>
+                          <div className="absolute top-2 right-2 flex gap-1">
+                            {svc.listingStatus === "pending_approval" ? (
+                              <div className="px-2 py-1 rounded-full text-xs font-bold border-2 border-[#F59E0B] bg-[#FFFBEB] text-[#92400E]" data-testid={`status-listing-pending-${svc.id}`}>
+                                Pending Approval
+                              </div>
+                            ) : svc.listingStatus === "rejected" ? (
+                              <div className="px-2 py-1 rounded-full text-xs font-bold border-2 border-[#EF4444] bg-[#FEF2F2] text-[#EF4444]" data-testid={`status-listing-rejected-${svc.id}`}>
+                                Rejected
+                              </div>
+                            ) : (
+                              <div className={`px-2 py-1 rounded-full text-xs font-bold border-2 border-[#111827] ${svc.available ? "bg-[#F0FDF4] text-[#22C55E]" : "bg-[#FEF2F2] text-[#EF4444]"}`}>
+                                {svc.available ? "Approved" : "Hidden"}
+                              </div>
+                            )}
                           </div>
                         </div>
                         <div className="p-4">

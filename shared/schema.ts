@@ -32,6 +32,7 @@ export const services = pgTable("services", {
   rating: real("rating").default(0),
   reviewCount: integer("review_count").default(0),
   available: boolean("available").default(true),
+  listingStatus: text("listing_status").notNull().default("pending_approval"),
   tags: text("tags").array(),
   createdAt: text("created_at").notNull(),
 });

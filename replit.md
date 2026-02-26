@@ -45,7 +45,9 @@ SkillServ uses a distinctive bold, flat design with:
 - **Job completion proof**: Provider must submit before/after photos before marking complete
 - **Payment options**: Cash on Service (10% commission tracked), Bank Transfer (HBL details), Online (placeholder)
 - **Commission tracking**: Admin view of all cash bookings with mark-paid functionality
-- **Provider promotion**: Basic/Featured/Premium promotion tiers (3/15/30 days), "Sponsored" badge on cards
+- **Service listing approval**: New service listings start as "pending_approval", admin must approve before they appear in browse
+- **ID verification gate**: Providers must upload ID document + selfie before creating service listings
+- **Provider promotion**: Basic/Featured/Premium tiers (3/15/30 days), payment-gated — admin activates only after verifying payment
 - **Search ranking**: Promoted → Match Score → Rating priority order
 - **Nearest person search**: Browser geolocation detects user position, haversine distance computed on server, "Nearest" sort option, distance badges (km) on service cards
   - Provider coordinates auto-assigned from city (with jitter for realism)

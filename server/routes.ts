@@ -162,6 +162,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return null;
       }
 
+      if (s.listingStatus !== "approved") {
+        return null;
+      }
+
       let distance: number | null = null;
       if (hasUserLocation && meta?.latitude && meta?.longitude) {
         distance = haversineDistance(uLat, uLng, meta.latitude, meta.longitude);
@@ -307,6 +311,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/services", async (req, res) => {
     try {
       const data = insertServiceSchema.parse(req.body);
+
+      const providerMeta = await storage.getProviderMeta(data.providerId);
+      if (!providerMeta?.documentUrl || !providerMeta?.selfieUrl) {
+        return res.status(400).json({ message: "ID verification required. Please upload your ID document and selfie in Provider Registration before creating services." });
+      }
+
       const service = await storage.createService(data);
       res.json(service);
     } catch (e: any) { res.status(400).json({ message: e.message }); }
@@ -690,6 +700,60 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const promo = await storage.updatePromotionStatus(req.params.id, "expired");
       if (!promo) return res.status(404).json({ message: "Promotion not found" });
       res.json(promo);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.get("/api/admin/pending-services", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      const adminUser = await storage.getUser(req.session.userId);
+      if (!adminUser || adminUser.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+
+      const services = await storage.getServices();
+      const pending = services.filter(s => s.listingStatus === "pending_approval");
+      const enriched = await Promise.all(pending.map(async (s) => {
+        const provider = await storage.getUser(s.providerId);
+        const meta = await storage.getProviderMeta(s.providerId);
+        return {
+          ...s,
+          providerName: provider?.fullName || "Unknown",
+          providerEmail: provider?.email || "",
+          verificationStatus: meta?.verificationStatus || "pending",
+          documentUrl: meta?.documentUrl || null,
+          selfieUrl: meta?.selfieUrl || null,
+        };
+      }));
+      res.json(enriched);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.patch("/api/admin/services/:id/approve", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      const adminUser = await storage.getUser(req.session.userId);
+      if (!adminUser || adminUser.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+
+      const service = await storage.updateService(req.params.id, { listingStatus: "approved" } as any);
+      if (!service) return res.status(404).json({ message: "Service not found" });
+      res.json(service);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.patch("/api/admin/services/:id/reject", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      const adminUser = await storage.getUser(req.session.userId);
+      if (!adminUser || adminUser.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+
+      const service = await storage.updateService(req.params.id, { listingStatus: "rejected" } as any);
+      if (!service) return res.status(404).json({ message: "Service not found" });
+      res.json(service);
     } catch (e: any) {
       res.status(500).json({ message: e.message });
     }

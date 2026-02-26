@@ -49,6 +49,7 @@ function mapService(row: any): Service {
     rating: row.rating ?? 0,
     reviewCount: row.review_count ?? 0,
     available: row.active ?? true,
+    listingStatus: row.listing_status ?? "approved",
     tags: displayTags,
     createdAt: row.created_at ?? new Date().toISOString(),
   };
@@ -263,6 +264,7 @@ export class SupabaseStorage {
       price_unit: data.priceUnit ?? "fixed",
       tags: [`cat:${data.category}`, ...(data.tags ?? [])],
       active: data.available ?? true,
+      listing_status: "pending_approval",
       location_type: data.location ?? "Austin, TX",
       ...(data.image ? { image_url: data.image } : {}),
     };
@@ -280,6 +282,7 @@ export class SupabaseStorage {
     if (updates.image !== undefined) row.image_url = updates.image;
     if (updates.location !== undefined) row.location_type = updates.location;
     if (updates.available !== undefined) row.active = updates.available;
+    if (updates.listingStatus !== undefined) row.listing_status = updates.listingStatus;
     // Note: Supabase services table does not have rating/review_count columns — skip these
     if (updates.tags !== undefined) {
       // Preserve the cat: prefix tag when updating other tags
