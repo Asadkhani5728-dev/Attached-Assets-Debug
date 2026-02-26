@@ -41,7 +41,7 @@ SkillServ uses a distinctive bold, flat design with:
 - **Smart Match Score**: Computed from rating + completion rate (0–100%), shown on service cards
 - **Provider registration fee**: PKR 3,000 fee + ID document upload before activation
 - **Admin approval system**: Pending providers queue in admin panel (approve/reject)
-- **ID verification**: Document URL + selfie upload step during provider registration
+- **ID verification**: Actual image upload (CNIC + selfie) via multer file upload, stored in /uploads/, displayed as thumbnails with full-screen preview in admin panel
 - **Job completion proof**: Provider must submit before/after photos before marking complete
 - **Payment options**: Cash on Service (10% commission tracked), Bank Transfer (HBL details), Online (placeholder)
 - **Commission tracking**: Admin view of all cash bookings with mark-paid functionality

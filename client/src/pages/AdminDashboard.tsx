@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, Wrench, TrendingUp, ChevronDown, CheckCircle, XCircle, DollarSign, FileText, Eye } from "lucide-react";
+import { Shield, Users, Wrench, TrendingUp, ChevronDown, CheckCircle, XCircle, DollarSign, FileText, Eye, ZoomIn } from "lucide-react";
 import { useState } from "react";
 import { Navigation } from "@/components/Navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -58,6 +58,7 @@ export default function AdminDashboard() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   if (!user || user.role !== "admin") {
     return (
@@ -320,16 +321,24 @@ export default function AdminDashboard() {
                             </div>
                           </td>
                           <td className="px-6 py-4">
-                            <div className="flex gap-2">
+                            <div className="flex gap-3">
                               {p.meta?.documentUrl ? (
-                                <a href={p.meta.documentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-[#FF6A00] hover:underline">
-                                  <FileText className="w-3.5 h-3.5" /> ID Card
-                                </a>
+                                <div className="relative group cursor-pointer" onClick={() => setPreviewImage(p.meta!.documentUrl!)} data-testid={`preview-doc-${p.id}`}>
+                                  <img src={p.meta.documentUrl} alt="ID Document" className="w-16 h-12 object-cover rounded-lg border-2 border-[#E5E7EB] group-hover:border-[#FF6A00] transition-colors" />
+                                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 rounded-lg flex items-center justify-center transition-all">
+                                    <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                                  </div>
+                                  <span className="block text-[10px] text-center font-bold text-[#6B7280] mt-0.5">ID Card</span>
+                                </div>
                               ) : <span className="text-xs text-[#6B7280]">No ID</span>}
                               {p.meta?.selfieUrl ? (
-                                <a href={p.meta.selfieUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-[#FF6A00] hover:underline">
-                                  <Eye className="w-3.5 h-3.5" /> Selfie
-                                </a>
+                                <div className="relative group cursor-pointer" onClick={() => setPreviewImage(p.meta!.selfieUrl!)} data-testid={`preview-selfie-${p.id}`}>
+                                  <img src={p.meta.selfieUrl} alt="Selfie" className="w-16 h-12 object-cover rounded-lg border-2 border-[#E5E7EB] group-hover:border-[#FF6A00] transition-colors" />
+                                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 rounded-lg flex items-center justify-center transition-all">
+                                    <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                                  </div>
+                                  <span className="block text-[10px] text-center font-bold text-[#6B7280] mt-0.5">Selfie</span>
+                                </div>
                               ) : <span className="text-xs text-[#6B7280]">No Selfie</span>}
                             </div>
                           </td>
@@ -466,16 +475,24 @@ export default function AdminDashboard() {
                             </span>
                           </div>
                           {(s.documentUrl || s.selfieUrl) && (
-                            <div className="flex gap-2 mt-2">
+                            <div className="flex gap-3 mt-2">
                               {s.documentUrl && (
-                                <a href={s.documentUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 underline flex items-center gap-1">
-                                  <FileText className="w-3 h-3" /> View ID Document
-                                </a>
+                                <div className="relative group cursor-pointer" onClick={() => setPreviewImage(s.documentUrl)}>
+                                  <img src={s.documentUrl} alt="ID" className="w-14 h-10 object-cover rounded border-2 border-[#E5E7EB] group-hover:border-[#FF6A00] transition-colors" />
+                                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 rounded flex items-center justify-center transition-all">
+                                    <ZoomIn className="w-3 h-3 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                                  </div>
+                                  <span className="block text-[9px] text-center text-[#6B7280] mt-0.5">ID Doc</span>
+                                </div>
                               )}
                               {s.selfieUrl && (
-                                <a href={s.selfieUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 underline flex items-center gap-1">
-                                  <Eye className="w-3 h-3" /> View Selfie
-                                </a>
+                                <div className="relative group cursor-pointer" onClick={() => setPreviewImage(s.selfieUrl)}>
+                                  <img src={s.selfieUrl} alt="Selfie" className="w-14 h-10 object-cover rounded border-2 border-[#E5E7EB] group-hover:border-[#FF6A00] transition-colors" />
+                                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 rounded flex items-center justify-center transition-all">
+                                    <ZoomIn className="w-3 h-3 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                                  </div>
+                                  <span className="block text-[9px] text-center text-[#6B7280] mt-0.5">Selfie</span>
+                                </div>
                               )}
                             </div>
                           )}
@@ -594,6 +611,30 @@ export default function AdminDashboard() {
             </div>
           </TabsContent>
         </Tabs>      </div>
+
+      {previewImage && (
+        <div
+          className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+          data-testid="image-preview-overlay"
+        >
+          <div className="relative max-w-3xl max-h-[90vh]" onClick={e => e.stopPropagation()}>
+            <img src={previewImage} alt="Document Preview" className="max-w-full max-h-[85vh] rounded-xl border-4 border-white shadow-2xl object-contain" />
+            <button
+              onClick={() => setPreviewImage(null)}
+              className="absolute -top-3 -right-3 bg-white text-[#111827] rounded-full w-10 h-10 flex items-center justify-center shadow-lg hover:bg-red-50 transition-colors border-2 border-[#111827] font-bold text-lg"
+              data-testid="button-close-preview"
+            >
+              X
+            </button>
+            <div className="mt-3 text-center">
+              <a href={previewImage} target="_blank" rel="noopener noreferrer" className="text-white text-sm underline hover:text-[#FF6A00]">
+                Open full size in new tab
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

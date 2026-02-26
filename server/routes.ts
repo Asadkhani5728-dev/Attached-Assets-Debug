@@ -1,10 +1,38 @@
 import type { Express } from "express";
+import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertUserSchema, insertServiceSchema, insertBookingSchema, insertReviewSchema } from "@shared/schema";
 import { sendVerificationEmail } from "./gmail";
 import { haversineDistance } from "./platform-data";
 import { updateProviderLocation, getProviderLocation, addSSEClient, computeETA } from "./live-tracking";
+import multer from "multer";
+import path from "path";
+import { randomUUID } from "crypto";
+
+const uploadDir = path.join(process.cwd(), "uploads");
+const fileStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, uploadDir),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname) || ".jpg";
+    cb(null, `${randomUUID()}${ext}`);
+  },
+});
+const upload = multer({
+  storage: fileStorage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowedExt = /\.(jpeg|jpg|png|gif|webp)$/i;
+    const allowedMime = /^image\/(jpeg|png|gif|webp)$/;
+    const extOk = allowedExt.test(path.extname(file.originalname));
+    const mimeOk = allowedMime.test(file.mimetype);
+    if (extOk && mimeOk) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only image files (JPEG, PNG, GIF, WebP) are allowed."));
+    }
+  },
+});
 
 // ─── In-memory verification code store ────────────────────────────────────────
 // Maps email → { code, name, role, password, username, expiresAt }
@@ -30,6 +58,24 @@ function cleanExpired() {
 }
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+
+  app.use("/uploads", async (req, res, next) => {
+    if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user) return res.status(401).json({ message: "Not authenticated" });
+    next();
+  }, express.static(uploadDir));
+
+  app.post("/api/upload", async (req, res, next) => {
+    if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user) return res.status(401).json({ message: "Not authenticated" });
+    next();
+  }, upload.single("file"), (req, res) => {
+    if (!req.file) return res.status(400).json({ message: "No file uploaded or invalid file type. Only JPEG, PNG, GIF, and WebP are allowed." });
+    const fileUrl = `/uploads/${req.file.filename}`;
+    res.json({ url: fileUrl, filename: req.file.filename });
+  });
 
   // ─── Auth ──────────────────────────────────────────────────────────────────
 
