@@ -48,7 +48,15 @@ SkillServ uses a distinctive bold, flat design with:
 - **Service listing approval**: New service listings start as "pending_approval", admin must approve before they appear in browse
 - **ID verification gate**: Providers must upload ID document + selfie before creating service listings
 - **Provider promotion**: Basic/Featured/Premium tiers (3/15/30 days), payment-gated — admin activates only after verifying payment
-- **Search ranking**: Promoted → Match Score → Rating priority order
+- **Top Performer badges**: Gold badge on providers with rating >= 4.8 and >= 10 completed jobs
+- **Express Booking (Available Now)**: Providers can toggle "Available Now" status; green badge on cards; filter toggle on browse page
+- **Enhanced Smart Match Score**: Computed from rating (40%) + completion rate (30%) + distance (15%) + response (15%); shown as percentage on cards
+- **Service Packages**: Providers create named packages with price/description; visible on provider profile and dashboard
+- **Availability Calendar**: Providers set working days (Mon-Sun), time range, and "Available Now" toggle in dashboard
+- **Monthly Leaderboard**: Top 10 providers per city ranked by completed jobs + rating; gold/silver/bronze medals
+- **Live Job Status Updates**: Providers update status (On the Way → Arrived → In Progress → Completed) on active bookings; customers see live status badge
+- **Featured Listing System**: Admin can toggle "Featured" status on providers; featured providers appear at top of browse results with blue crown badge
+- **Search ranking**: Featured → Promoted → Match Score → Rating priority order
 - **Nearest person search**: Browser geolocation detects user position, haversine distance computed on server, "Nearest" sort option, distance badges (km) on service cards
   - Provider coordinates auto-assigned from city (with jitter for realism)
   - City coordinates for 10 Pakistani cities defined in `server/platform-data.ts`

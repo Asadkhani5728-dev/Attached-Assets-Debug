@@ -38,6 +38,20 @@ export interface ProviderMetadata {
   promotionExpiry: string | null;
   matchScore: number;
   city: string | null;
+  availableDays: string[];
+  availableTimeStart: string;
+  availableTimeEnd: string;
+  availableNow: boolean;
+  isFeatured: boolean;
+}
+
+export interface ServicePackage {
+  id: string;
+  providerId: string;
+  title: string;
+  price: number;
+  description: string;
+  createdAt: string;
 }
 
 export interface JobProof {
@@ -64,6 +78,7 @@ class PlatformData {
   private providerMetaMap = new Map<string, ProviderMetadata>();
   private jobProofsMap = new Map<string, JobProof>();
   private promotionsMap = new Map<string, Promotion>();
+  private servicePackagesMap = new Map<string, ServicePackage>();
 
   async init() {
     try {
@@ -132,6 +147,11 @@ class PlatformData {
       promotionExpiry: null,
       matchScore: 0,
       city: null,
+      availableDays: [],
+      availableTimeStart: "09:00",
+      availableTimeEnd: "17:00",
+      availableNow: false,
+      isFeatured: false,
     };
 
     const newData = { ...(existing || defaultValue), ...updates };
@@ -239,6 +259,21 @@ class PlatformData {
     return this.mapPromotion(data);
   }
 
+  async getServicePackages(providerId: string): Promise<ServicePackage[]> {
+    return Array.from(this.servicePackagesMap.values()).filter(p => p.providerId === providerId);
+  }
+
+  async createServicePackage(pkg: Omit<ServicePackage, "id">): Promise<ServicePackage> {
+    const id = Math.random().toString(36).substr(2, 9);
+    const newPkg: ServicePackage = { ...pkg, id };
+    this.servicePackagesMap.set(id, newPkg);
+    return newPkg;
+  }
+
+  async deleteServicePackage(id: string): Promise<boolean> {
+    return this.servicePackagesMap.delete(id);
+  }
+
   private mapProviderMeta(row: any): ProviderMetadata {
     return {
       providerId: row.provider_id,
@@ -253,6 +288,11 @@ class PlatformData {
       promotionExpiry: row.promotion_expiry,
       matchScore: row.match_score,
       city: row.city,
+      availableDays: row.available_days || [],
+      availableTimeStart: row.available_time_start || "09:00",
+      availableTimeEnd: row.available_time_end || "17:00",
+      availableNow: row.available_now || false,
+      isFeatured: row.is_featured || false,
     };
   }
 
@@ -270,6 +310,11 @@ class PlatformData {
       promotion_expiry: data.promotionExpiry,
       match_score: data.matchScore,
       city: data.city,
+      available_days: data.availableDays || [],
+      available_time_start: data.availableTimeStart || "09:00",
+      available_time_end: data.availableTimeEnd || "17:00",
+      available_now: data.availableNow || false,
+      is_featured: data.isFeatured || false,
     };
   }
 

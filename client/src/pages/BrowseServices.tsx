@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Navigation } from "@/components/Navigation";
 import { motion } from "framer-motion";
-import { Search, Star, Shield, SlidersHorizontal, MapPin, TrendingUp, Navigation2 } from "lucide-react";
+import { Search, Star, Shield, SlidersHorizontal, MapPin, TrendingUp, Navigation2, Zap, Trophy, Crown } from "lucide-react";
 import { type Service } from "@shared/schema";
 import { useLanguage, formatPKR } from "@/lib/language";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,11 @@ type EnrichedService = Service & {
   isPromoted?: boolean;
   promotionLevel?: string;
   distance?: number | null;
+  availableNow?: boolean;
+  isFeatured?: boolean;
+  topPerformer?: boolean;
+  completedJobs?: number;
+  matchScore?: number;
 };
 
 function ServiceCard({ service }: { service: EnrichedService }) {
@@ -21,14 +26,32 @@ function ServiceCard({ service }: { service: EnrichedService }) {
   return (
     <Link href={`/services/${service.id}`}>
       <div data-testid={`card-service-${service.id}`} className="group bg-white border-2 border-[#111827] rounded-[20px] overflow-hidden shadow-skill hover:shadow-[0_6px_0_#111827] hover:translate-y-[-2px] transition-all cursor-pointer h-full flex flex-col relative">
-        {service.isPromoted && (
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20">
-            <div className="bg-[#FF6A00] border-2 border-[#111827] rounded-full px-3 py-1 text-[10px] font-black text-white shadow-skill-sm uppercase flex items-center gap-1 whitespace-nowrap">
+        <div className="absolute top-2 right-2 z-20 flex flex-col items-end gap-1">
+          {service.isPromoted && (
+            <div className="bg-[#FF6A00] border-2 border-[#111827] rounded-full px-3 py-1 text-[10px] font-black text-white shadow-skill-sm uppercase flex items-center gap-1 whitespace-nowrap" data-testid={`badge-sponsored-${service.id}`}>
               <TrendingUp className="w-3 h-3" />
               Sponsored
             </div>
-          </div>
-        )}
+          )}
+          {service.topPerformer && (
+            <div className="bg-[#F59E0B] border-2 border-[#111827] rounded-full px-3 py-1 text-[10px] font-black text-white shadow-skill-sm uppercase flex items-center gap-1 whitespace-nowrap" data-testid={`badge-top-performer-${service.id}`}>
+              <Trophy className="w-3 h-3" />
+              Top Performer
+            </div>
+          )}
+          {service.isFeatured && (
+            <div className="bg-[#3B82F6] border-2 border-[#111827] rounded-full px-3 py-1 text-[10px] font-black text-white shadow-skill-sm uppercase flex items-center gap-1 whitespace-nowrap" data-testid={`badge-featured-${service.id}`}>
+              <Crown className="w-3 h-3" />
+              Featured
+            </div>
+          )}
+          {service.availableNow && (
+            <div className="bg-[#10B981] border-2 border-[#111827] rounded-full px-3 py-1 text-[10px] font-black text-white shadow-skill-sm uppercase flex items-center gap-1 whitespace-nowrap" data-testid={`badge-available-now-${service.id}`}>
+              <Zap className="w-3 h-3" />
+              Available Now
+            </div>
+          )}
+        </div>
         <div className="aspect-[16/9] overflow-hidden relative">
           {service.image ? (
             <img src={service.image} alt={service.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
@@ -39,9 +62,9 @@ function ServiceCard({ service }: { service: EnrichedService }) {
             <div className="bg-white border-2 border-[#111827] rounded-full px-2.5 py-1 text-xs font-bold text-[#111827] shadow-skill-sm capitalize">
               {service.category.replace("-", " ")}
             </div>
-            {service.meta && service.meta.matchScore > 0 && (
+            {(service.matchScore || service.meta?.matchScore || 0) > 0 && (
               <Badge className="bg-[#10B981] text-white border-2 border-[#111827] shadow-skill-sm font-bold">
-                {t.browse.matchScore}: {service.meta.matchScore}%
+                {t.browse.matchScore}: {service.matchScore || service.meta?.matchScore || 0}%
               </Badge>
             )}
           </div>
@@ -124,6 +147,7 @@ export default function BrowseServicesPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [maxPrice, setMaxPrice] = useState(100000);
   const [minRating, setMinRating] = useState(0);
+  const [availableNow, setAvailableNow] = useState(false);
   const [userLat, setUserLat] = useState<number | null>(null);
   const [userLng, setUserLng] = useState<number | null>(null);
   const [locationStatus, setLocationStatus] = useState<"idle" | "loading" | "granted" | "denied">("idle");
@@ -178,7 +202,7 @@ export default function BrowseServicesPage() {
     { value: "price-desc", label: t.browse.priceHighLow },
   ];
 
-  const queryKey = ["/api/services", category, search, maxPrice, minRating, city, userLat, userLng, sort];
+  const queryKey = ["/api/services", category, search, maxPrice, minRating, city, userLat, userLng, sort, availableNow];
   const { data: services = [], isLoading } = useQuery<EnrichedService[]>({
     queryKey,
     queryFn: async () => {
@@ -188,6 +212,7 @@ export default function BrowseServicesPage() {
       if (city && city !== "all") p.set("city", city);
       if (maxPrice < 100000) p.set("maxPrice", String(maxPrice));
       if (minRating > 0) p.set("minRating", String(minRating));
+      if (availableNow) p.set("availableNow", "true");
       if (userLat != null && userLng != null) {
         p.set("userLat", String(userLat));
         p.set("userLng", String(userLng));
@@ -200,7 +225,7 @@ export default function BrowseServicesPage() {
 
   const sorted = [...services].sort((a, b) => {
     if (sort === "recommended" || sort === "nearest") return 0;
-    if (sort === "match") return (b.meta?.matchScore || 0) - (a.meta?.matchScore || 0);
+    if (sort === "match") return (b.matchScore || b.meta?.matchScore || 0) - (a.matchScore || a.meta?.matchScore || 0);
     if (sort === "rating") return (b.rating || 0) - (a.rating || 0);
     if (sort === "price-asc") return a.price - b.price;
     if (sort === "price-desc") return b.price - a.price;
@@ -250,7 +275,7 @@ export default function BrowseServicesPage() {
 
             {showFilters && (
               <div className="mt-4 bg-white border-2 border-[#111827] rounded-2xl p-5 shadow-skill-sm">
-                <div className="grid sm:grid-cols-3 gap-5">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
                   <div>
                     <label className="block text-sm font-bold text-[#111827] mb-2">{t.browse.city}</label>
                     <select
@@ -278,6 +303,18 @@ export default function BrowseServicesPage() {
                         </button>
                       ))}
                     </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-[#111827] mb-2">{isUrdu ? "ابھی دستیاب" : "Available Now"}</label>
+                    <button
+                      type="button"
+                      data-testid="filter-available-now"
+                      onClick={() => setAvailableNow(v => !v)}
+                      className={`flex items-center gap-2 px-4 py-2 border-2 border-[#111827] rounded-xl text-sm font-semibold transition-all ${availableNow ? "bg-[#10B981] text-white" : "bg-white text-[#111827]"}`}
+                    >
+                      <Zap className="w-4 h-4" />
+                      {isUrdu ? "ابھی دستیاب" : "Available Now"}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -336,7 +373,7 @@ export default function BrowseServicesPage() {
               <div className="text-6xl mb-4">🔍</div>
               <h3 className="font-display font-black text-2xl text-[#111827] mb-2">{t.browse.noServicesFound}</h3>
               <p className="text-[#6B7280]">{t.browse.tryAdjusting}</p>
-              <button onClick={() => { setSearch(""); setSearchInput(""); setCategory("all"); setCity("all"); }} className="mt-4 px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover transition-all">
+              <button onClick={() => { setSearch(""); setSearchInput(""); setCategory("all"); setCity("all"); setAvailableNow(false); }} className="mt-4 px-5 py-2.5 bg-[#FF6A00] text-white font-bold border-2 border-[#111827] rounded-xl shadow-skill-sm hover:shadow-skill-hover transition-all">
                 {t.browse.clearFilters}
               </button>
             </div>

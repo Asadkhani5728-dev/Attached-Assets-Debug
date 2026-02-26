@@ -4,11 +4,13 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertUserSchema, insertServiceSchema, insertBookingSchema, insertReviewSchema } from "@shared/schema";
 import { sendVerificationEmail } from "./gmail";
-import { haversineDistance } from "./platform-data";
+import { haversineDistance, platformData } from "./platform-data";
 import { updateProviderLocation, getProviderLocation, addSSEClient, computeETA } from "./live-tracking";
 import multer from "multer";
 import path from "path";
 import { randomUUID } from "crypto";
+
+const liveStatusMap = new Map<string, { status: string; updatedAt: string }>();
 
 const uploadDir = path.join(process.cwd(), "uploads");
 const fileStorage = multer.diskStorage({
@@ -184,7 +186,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // ─── Services ─────────────────────────────────────────────────────────────
 
   app.get("/api/services", async (req, res) => {
-    const { category, search, minPrice, maxPrice, minRating, city, userLat, userLng, sortBy } = req.query;
+    const { category, search, minPrice, maxPrice, minRating, city, userLat, userLng, sortBy, availableNow } = req.query;
     const services = await storage.getServices({
       category: category as string,
       search: search as string,
@@ -200,6 +202,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const uLat = hasUserLocation ? Number(userLat) : 0;
     const uLng = hasUserLocation ? Number(userLng) : 0;
 
+    const allUsers = await storage.getAllUsers();
+    const providerBookingsCache = new Map<string, { completed: number; total: number }>();
+
     const enriched = await Promise.all(services.map(async (s) => {
       const provider = await storage.getUser(s.providerId);
       const meta = metaMap.get(s.providerId);
@@ -212,10 +217,32 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return null;
       }
 
+      let bookingStats = providerBookingsCache.get(s.providerId);
+      if (!bookingStats) {
+        const bookings = await storage.getBookings(s.providerId, "provider");
+        const completed = bookings.filter(b => b.status === "completed").length;
+        bookingStats = { completed, total: bookings.length };
+        providerBookingsCache.set(s.providerId, bookingStats);
+      }
+
+      const completedJobs = bookingStats.completed;
+      const providerRating = provider?.rating || 0;
+      const topPerformer = providerRating >= 4.8 && completedJobs >= 10;
+
       let distance: number | null = null;
       if (hasUserLocation && meta?.latitude && meta?.longitude) {
         distance = haversineDistance(uLat, uLng, meta.latitude, meta.longitude);
       }
+
+      const ratingFactor = (providerRating / 5) * 40;
+      const completionRate = bookingStats.total > 0 ? bookingStats.completed / bookingStats.total : 0;
+      const completionFactor = completionRate * 30;
+      let distanceFactor = 15;
+      if (hasUserLocation && distance !== null) {
+        distanceFactor = Math.max(0, 100 - distance * 2) / 100 * 15;
+      }
+      const responseFactor = 15;
+      const computedMatchScore = Math.round(ratingFactor + completionFactor + distanceFactor + responseFactor);
 
       return { 
         ...s, 
@@ -230,6 +257,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         isPromoted: meta?.isPromoted || false,
         promotionLevel: meta?.promotionLevel || "none",
         distance,
+        availableNow: meta?.availableNow || false,
+        isFeatured: meta?.isFeatured || false,
+        topPerformer,
+        completedJobs,
+        matchScore: computedMatchScore,
       };
     }));
 
@@ -237,6 +269,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
     if (city && city !== "all") {
       filtered = filtered.filter(s => s.meta?.city === city);
+    }
+
+    if (availableNow === "true") {
+      filtered = filtered.filter(s => s.availableNow);
     }
 
     const promoWeights: Record<string, number> = {
@@ -254,6 +290,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
     } else {
       filtered.sort((a, b) => {
+        const featA = a.isFeatured ? 1 : 0;
+        const featB = b.isFeatured ? 1 : 0;
+        if (featA !== featB) return featB - featA;
+
         const weightA = promoWeights[a.promotionLevel || "none"] || 0;
         const weightB = promoWeights[b.promotionLevel || "none"] || 0;
         if (weightA !== weightB) return weightB - weightA;
@@ -270,8 +310,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           if (aCityMatch !== bCityMatch) return bCityMatch - aCityMatch;
         }
 
-        const matchA = a.meta?.matchScore || 0;
-        const matchB = b.meta?.matchScore || 0;
+        const matchA = a.matchScore || 0;
+        const matchB = b.matchScore || 0;
         if (matchA !== matchB) return matchB - matchA;
 
         const ratingA = a.rating || 0;
@@ -315,17 +355,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const meta = await storage.getProviderMeta(provider.id);
     const services = await storage.getServicesByProvider(provider.id);
     const reviews = await storage.getReviewsByProvider(provider.id);
+    const packages = await platformData.getServicePackages(provider.id);
 
-    // Calculate completion rate from bookings
     const bookings = await storage.getBookings(provider.id, "provider");
     const completed = bookings.filter(b => b.status === "completed").length;
     const completionRate = bookings.length > 0 ? completed / bookings.length : 0;
 
-    // Simplified match score calculation
-    // (rating/5 * 40) + (completion_rate * 30) + (fixed 30 for response/distance for now)
     const ratingScore = (provider.rating || 0) / 5 * 40;
     const completionScore = completionRate * 30;
     const matchScore = Math.round(ratingScore + completionScore + 30);
+
+    const completedJobs = completed;
+    const topPerformer = (provider.rating || 0) >= 4.8 && completedJobs >= 10;
 
     const safeMeta = meta || {
       providerId: provider.id,
@@ -334,7 +375,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       registrationFeePaid: false,
       isPromoted: false,
       promotionLevel: "none",
-      city: null
+      city: null,
+      availableDays: [],
+      availableTimeStart: "09:00",
+      availableTimeEnd: "17:00",
+      availableNow: false,
+      isFeatured: false,
     };
 
     if (!meta) {
@@ -345,7 +391,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       ...provider,
       meta: { ...safeMeta, matchScore },
       services,
-      reviews
+      reviews,
+      packages,
+      topPerformer,
+      completedJobs,
+      availableNow: meta?.availableNow || false,
+      isFeatured: meta?.isFeatured || false,
+      availableDays: meta?.availableDays || [],
+      availableTimeStart: meta?.availableTimeStart || "09:00",
+      availableTimeEnd: meta?.availableTimeEnd || "17:00",
     });
   });
 
@@ -389,7 +443,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const service = await storage.getService(b.serviceId);
       const customer = await storage.getUser(b.customerId);
       const provider = await storage.getUser(b.providerId);
-      return { ...b, service, customer: customer ? { id: customer.id, fullName: customer.fullName } : null, provider: provider ? { id: provider.id, fullName: provider.fullName } : null };
+      const liveStatus = liveStatusMap.get(b.id) || null;
+      return { ...b, service, customer: customer ? { id: customer.id, fullName: customer.fullName } : null, provider: provider ? { id: provider.id, fullName: provider.fullName } : null, liveStatus };
     }));
     res.json(enriched);
   });
@@ -531,7 +586,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/admin/users", async (req, res) => {
     try {
       const users = await storage.getAllUsers();
-      res.json(users.map(u => ({ id: u.id, fullName: u.fullName, email: u.email, role: u.role, verified: u.verified, createdAt: u.createdAt })));
+      const providerMetas = await storage.getAllProviderMeta();
+      const metaMap = new Map(providerMetas.map(m => [m.providerId, m]));
+      res.json(users.map(u => ({
+        id: u.id, fullName: u.fullName, email: u.email, role: u.role, verified: u.verified, createdAt: u.createdAt,
+        isFeatured: u.role === "provider" ? (metaMap.get(u.id)?.isFeatured || false) : undefined,
+      })));
     } catch (e: any) { res.status(500).json({ message: e.message }); }
   });
 
@@ -639,33 +699,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // ─── Promotions ─────────────────────────────────────────────────────────────
-
-  app.get("/api/providers/:id/meta", async (req, res) => {
-    try {
-      const meta = await storage.getProviderMeta(req.params.id);
-      if (!meta) {
-        // Return default meta if not found
-        const defaultValue = {
-          providerId: req.params.id,
-          latitude: null,
-          longitude: null,
-          verificationStatus: "pending",
-          registrationFeePaid: false,
-          documentUrl: null,
-          selfieUrl: null,
-          isPromoted: false,
-          promotionLevel: "none",
-          promotionExpiry: null,
-          matchScore: 0,
-          city: null,
-        };
-        return res.json(defaultValue);
-      }
-      res.json(meta);
-    } catch (e: any) {
-      res.status(500).json({ message: e.message });
-    }
-  });
 
   app.post("/api/promotions", async (req, res) => {
     try {
@@ -807,6 +840,133 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (e: any) {
       res.status(500).json({ message: e.message });
     }
+  });
+
+  // ─── Service Packages ─────────────────────────────────────────────────────
+
+  app.get("/api/providers/:id/packages", async (req, res) => {
+    try {
+      const packages = await platformData.getServicePackages(req.params.id);
+      res.json(packages);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.post("/api/providers/:id/packages", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      if (req.session.userId !== req.params.id) {
+        const adminUser = await storage.getUser(req.session.userId);
+        if (!adminUser || adminUser.role !== "admin") return res.status(403).json({ message: "Not authorized" });
+      }
+      const { title, price, description } = req.body;
+      if (!title || price == null || !description) {
+        return res.status(400).json({ message: "Title, price, and description are required" });
+      }
+      const pkg = await platformData.createServicePackage({
+        providerId: req.params.id,
+        title,
+        price: Number(price),
+        description,
+        createdAt: new Date().toISOString(),
+      });
+      res.json(pkg);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.delete("/api/providers/:id/packages/:pkgId", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      if (req.session.userId !== req.params.id) {
+        const adminUser = await storage.getUser(req.session.userId);
+        if (!adminUser || adminUser.role !== "admin") return res.status(403).json({ message: "Not authorized" });
+      }
+      const deleted = await platformData.deleteServicePackage(req.params.pkgId);
+      if (!deleted) return res.status(404).json({ message: "Package not found" });
+      res.json({ success: true });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  // ─── Live Job Status ──────────────────────────────────────────────────────
+
+  app.patch("/api/bookings/:id/live-status", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      const { status } = req.body;
+      const validStatuses = ["on_the_way", "arrived", "in_progress", "completed"];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ message: "Invalid status. Must be one of: " + validStatuses.join(", ") });
+      }
+      const booking = await storage.getBooking(req.params.id);
+      if (!booking) return res.status(404).json({ message: "Booking not found" });
+      if (booking.providerId !== req.session.userId) {
+        return res.status(403).json({ message: "Only the assigned provider can update job status" });
+      }
+
+      liveStatusMap.set(req.params.id, { status, updatedAt: new Date().toISOString() });
+
+      if (status === "completed") {
+        await storage.updateBookingStatus(req.params.id, "completed");
+      } else if (status === "in_progress") {
+        await storage.updateBookingStatus(req.params.id, "in_progress");
+      }
+
+      res.json({ bookingId: req.params.id, status, updatedAt: new Date().toISOString() });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  app.get("/api/bookings/:id/live-status", async (req, res) => {
+    const liveStatus = liveStatusMap.get(req.params.id);
+    res.json(liveStatus || { status: null, updatedAt: null });
+  });
+
+  // ─── Leaderboard ──────────────────────────────────────────────────────────
+
+  app.get("/api/leaderboard/:city", async (req, res) => {
+    try {
+      const city = req.params.city;
+      const allMeta = await storage.getAllProviderMeta();
+      const cityProviders = allMeta.filter(m => m.city === city && m.verificationStatus === "approved");
+
+      const leaderboard = await Promise.all(cityProviders.map(async (meta) => {
+        const provider = await storage.getUser(meta.providerId);
+        if (!provider) return null;
+        const bookings = await storage.getBookings(meta.providerId, "provider");
+        const completedJobs = bookings.filter(b => b.status === "completed").length;
+        return {
+          providerId: meta.providerId,
+          name: provider.fullName,
+          avatar: provider.avatar,
+          rating: provider.rating || 0,
+          completedJobs,
+          city: meta.city,
+        };
+      }));
+
+      const filtered = leaderboard
+        .filter((item): item is NonNullable<typeof item> => item !== null)
+        .sort((a, b) => {
+          if (b.completedJobs !== a.completedJobs) return b.completedJobs - a.completedJobs;
+          return b.rating - a.rating;
+        })
+        .slice(0, 10);
+
+      res.json(filtered);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  // ─── Admin Featured Toggle ────────────────────────────────────────────────
+
+  app.patch("/api/admin/providers/:id/feature", async (req, res) => {
+    try {
+      if (!req.session?.userId) return res.status(401).json({ message: "Not authenticated" });
+      const adminUser = await storage.getUser(req.session.userId);
+      if (!adminUser || adminUser.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+
+      const meta = await storage.getProviderMeta(req.params.id);
+      const currentFeatured = meta?.isFeatured || false;
+      const updated = await storage.updateProviderMeta(req.params.id, { isFeatured: !currentFeatured });
+      res.json({ success: true, isFeatured: updated.isFeatured });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
   });
 
   return httpServer;

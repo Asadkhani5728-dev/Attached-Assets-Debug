@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, Wrench, TrendingUp, ChevronDown, CheckCircle, XCircle, DollarSign, FileText, Eye, ZoomIn } from "lucide-react";
+import { Shield, Users, Wrench, TrendingUp, ChevronDown, CheckCircle, XCircle, DollarSign, FileText, Eye, ZoomIn, Crown } from "lucide-react";
 import { useState } from "react";
 import { Navigation } from "@/components/Navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,6 +16,7 @@ interface AdminUser {
   role: string;
   verified: boolean;
   createdAt: string;
+  isFeatured?: boolean;
 }
 
 interface PendingProvider extends AdminUser {
@@ -158,6 +159,15 @@ export default function AdminDashboard() {
     onError: (e: any) => toast({ title: "Failed to reject promotion", description: e.message, variant: "destructive" }),
   });
 
+  const featureMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/providers/${id}/feature`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "Featured status toggled" });
+    },
+    onError: (e: any) => toast({ title: "Failed to toggle featured status", description: e.message, variant: "destructive" }),
+  });
+
   const filtered = users.filter(u =>
     u.fullName.toLowerCase().includes(search.toLowerCase()) ||
     u.email.toLowerCase().includes(search.toLowerCase()) ||
@@ -241,6 +251,7 @@ export default function AdminDashboard() {
                         <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Email</th>
                         <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Role</th>
                         <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Status</th>
+                        <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Featured</th>
                         <th className="text-left px-6 py-3 text-xs font-bold text-[#6B7280] uppercase tracking-wider">Change Role</th>
                       </tr>
                     </thead>
@@ -265,6 +276,31 @@ export default function AdminDashboard() {
                             <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${u.verified ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"}`}>
                               {u.verified ? "Active" : "Pending"}
                             </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            {u.role === "provider" ? (
+                              <div className="flex items-center gap-2">
+                                {u.isFeatured && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-[#DBEAFE] text-[#1E40AF] border border-[#93C5FD]" data-testid={`badge-featured-${u.id}`}>
+                                    <Crown className="w-3 h-3" />
+                                    Featured
+                                  </span>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant={u.isFeatured ? "outline" : "default"}
+                                  onClick={() => featureMutation.mutate(u.id)}
+                                  disabled={featureMutation.isPending}
+                                  className={u.isFeatured ? "border-2 border-[#111827] text-xs" : "bg-[#3B82F6] text-white text-xs"}
+                                  data-testid={`button-feature-${u.id}`}
+                                >
+                                  <Crown className="w-3.5 h-3.5 mr-1" />
+                                  {u.isFeatured ? "Unfeature" : "Feature"}
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[#9CA3AF]">N/A</span>
+                            )}
                           </td>
                           <td className="px-6 py-4">
                             <div className="relative inline-block">

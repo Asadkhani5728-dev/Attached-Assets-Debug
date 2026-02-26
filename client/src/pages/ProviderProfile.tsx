@@ -2,9 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "wouter";
 import { Navigation } from "@/components/Navigation";
 import { motion } from "framer-motion";
-import { Star, Shield, MapPin, CheckCircle, ArrowLeft } from "lucide-react";
+import { Star, Shield, MapPin, CheckCircle, ArrowLeft, Trophy, Zap, Calendar, Clock, Package } from "lucide-react";
 import { Link } from "wouter";
 import { type Service } from "@shared/schema";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 
 function StarRating({ rating }: { rating: number }) {
   return (
@@ -20,31 +22,17 @@ export default function ProviderProfilePage() {
   const { id } = useParams<{ id: string }>();
 
   const { data: provider, isLoading: providerLoading } = useQuery({
-    queryKey: ["/api/users", id],
+    queryKey: ["/api/providers", id],
     queryFn: async () => {
-      const res = await fetch(`/api/users/${id}`);
+      const res = await fetch(`/api/providers/${id}`);
       if (!res.ok) throw new Error("Not found");
       return res.json();
     },
   });
 
-  const { data: services = [], isLoading: servicesLoading } = useQuery<Service[]>({
-    queryKey: ["/api/providers", id, "services"],
-    queryFn: async () => {
-      const res = await fetch(`/api/providers/${id}/services`);
-      return res.json();
-    },
-    enabled: !!id,
-  });
-
-  const { data: reviews = [] } = useQuery({
-    queryKey: ["/api/reviews/provider", id],
-    queryFn: async () => {
-      const res = await fetch(`/api/reviews/provider/${id}`);
-      return res.json();
-    },
-    enabled: !!id,
-  });
+  const services: Service[] = provider?.services || [];
+  const reviews: any[] = provider?.reviews || [];
+  const packages: any[] = provider?.packages || [];
 
   if (providerLoading) {
     return (
@@ -100,6 +88,18 @@ export default function ProviderProfilePage() {
                         Verified Pro
                       </div>
                     )}
+                    {provider.topPerformer && (
+                      <div className="flex items-center gap-1.5 bg-[#FEF3C7] border-2 border-[#D97706] rounded-full px-3 py-1 text-sm font-bold text-[#92400E]" data-testid="badge-top-performer">
+                        <Trophy className="w-3.5 h-3.5" />
+                        Top Performer
+                      </div>
+                    )}
+                    {provider.availableNow && (
+                      <div className="flex items-center gap-1.5 bg-[#D1FAE5] border-2 border-[#059669] rounded-full px-3 py-1 text-sm font-bold text-[#065F46]" data-testid="badge-available-now">
+                        <Zap className="w-3.5 h-3.5" />
+                        Available Now
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-4 mt-2 flex-wrap">
@@ -151,6 +151,62 @@ export default function ProviderProfilePage() {
                 </div>
               </div>
             </motion.div>
+
+            {/* Availability Schedule */}
+            {(provider.availableDays?.length > 0 || provider.availableTimeStart || provider.availableTimeEnd) && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mb-8">
+                <h2 className="font-display font-black text-[#111827] text-xl mb-4 flex items-center gap-2">
+                  <Calendar className="w-5 h-5" />
+                  Availability
+                </h2>
+                <div className="bg-white border-2 border-[#111827] rounded-[20px] p-6 shadow-skill-sm" data-testid="section-availability">
+                  <div className="flex flex-wrap gap-6">
+                    {provider.availableDays?.length > 0 && (
+                      <div>
+                        <p className="text-sm font-bold text-[#6B7280] mb-2">Working Days</p>
+                        <div className="flex flex-wrap gap-2">
+                          {provider.availableDays.map((day: string) => (
+                            <span key={day} className="px-3 py-1.5 bg-[#F6F7C4] border-2 border-[#111827] rounded-full text-xs font-bold text-[#111827]">
+                              {day}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {(provider.availableTimeStart || provider.availableTimeEnd) && (
+                      <div>
+                        <p className="text-sm font-bold text-[#6B7280] mb-2">Working Hours</p>
+                        <div className="flex items-center gap-2 text-[#111827] font-bold">
+                          <Clock className="w-4 h-4 text-[#FF6A00]" />
+                          <span>{provider.availableTimeStart || "09:00"}</span>
+                          <span className="text-[#6B7280]">to</span>
+                          <span>{provider.availableTimeEnd || "17:00"}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {/* Packages */}
+            {packages.length > 0 && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="mb-8">
+                <h2 className="font-display font-black text-[#111827] text-xl mb-4 flex items-center gap-2">
+                  <Package className="w-5 h-5" />
+                  Service Packages
+                </h2>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="section-packages">
+                  {packages.map((pkg: any) => (
+                    <div key={pkg.id} className="bg-white border-2 border-[#111827] rounded-[20px] p-5 shadow-skill-sm" data-testid={`card-package-${pkg.id}`}>
+                      <h3 className="font-display font-black text-[#111827] text-lg">{pkg.title}</h3>
+                      <p className="text-[#FF6A00] font-black text-xl mt-1">PKR {Number(pkg.price).toLocaleString()}</p>
+                      <p className="text-[#374151] text-sm mt-2 leading-relaxed">{pkg.description}</p>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
 
             {/* Services */}
             {services.length > 0 && (
