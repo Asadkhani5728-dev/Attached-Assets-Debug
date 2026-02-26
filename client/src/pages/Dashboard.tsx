@@ -410,22 +410,11 @@ export default function DashboardPage() {
                   {selectedPromo && (
                     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-8 pt-8 border-t-2 border-[#E5E7EB]">
                       <h3 className="font-display font-black text-[#111827] text-lg mb-4">Payment Method</h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-                        {[
-                          { id: "online", label: "Online Payment", desc: "Coming soon", disabled: true },
-                          { id: "cash", label: "Cash Payment", desc: "Pay via collector" },
-                          { id: "bank", label: "Bank Transfer", desc: "Transfer to HBL/Meezan" },
-                        ].map((method) => (
-                          <button
-                            key={method.id}
-                            disabled={method.disabled}
-                            onClick={() => setPromoPaymentMethod(method.id)}
-                            className={`p-4 border-2 rounded-xl text-left transition-all ${method.disabled ? "opacity-50 cursor-not-allowed" : promoPaymentMethod === method.id ? "border-[#FF6A00] bg-[#FFF7ED]" : "border-[#E5E7EB] hover:border-[#111827]"}`}
-                          >
-                            <div className="font-bold text-sm">{method.label}</div>
-                            <div className="text-xs text-[#6B7280] mt-1">{method.desc}</div>
-                          </button>
-                        ))}
+                      <div className="mb-6">
+                        <div className="p-4 border-2 border-[#FF6A00] bg-[#FFF7ED] rounded-xl">
+                          <div className="font-bold text-sm">Online Payment</div>
+                          <div className="text-xs text-[#6B7280] mt-1">Pay securely online</div>
+                        </div>
                       </div>
 
                       <button
@@ -437,7 +426,7 @@ export default function DashboardPage() {
                               level: plan.level,
                               days: plan.days,
                               amountPaid: plan.price,
-                              paymentMethod: promoPaymentMethod
+                              paymentMethod: "online"
                             });
                           }
                         }}
