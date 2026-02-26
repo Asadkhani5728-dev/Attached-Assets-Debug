@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertUserSchema, insertServiceSchema, insertBookingSchema, insertReviewSchema } from "@shared/schema";
 import { sendVerificationEmail } from "./gmail";
+import { haversineDistance } from "./platform-data";
 
 // ─── In-memory verification code store ────────────────────────────────────────
 // Maps email → { code, name, role, password, username, expiresAt }
@@ -136,7 +137,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // ─── Services ─────────────────────────────────────────────────────────────
 
   app.get("/api/services", async (req, res) => {
-    const { category, search, minPrice, maxPrice, minRating, city } = req.query;
+    const { category, search, minPrice, maxPrice, minRating, city, userLat, userLng, sortBy } = req.query;
     const services = await storage.getServices({
       category: category as string,
       search: search as string,
@@ -148,13 +149,21 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const providerMetas = await storage.getAllProviderMeta();
     const metaMap = new Map(providerMetas.map(m => [m.providerId, m]));
 
+    const hasUserLocation = userLat && userLng;
+    const uLat = hasUserLocation ? Number(userLat) : 0;
+    const uLng = hasUserLocation ? Number(userLng) : 0;
+
     const enriched = await Promise.all(services.map(async (s) => {
       const provider = await storage.getUser(s.providerId);
       const meta = metaMap.get(s.providerId);
       
-      // Filter by approved status
       if (meta?.verificationStatus !== "approved") {
         return null;
+      }
+
+      let distance: number | null = null;
+      if (hasUserLocation && meta?.latitude && meta?.longitude) {
+        distance = haversineDistance(uLat, uLng, meta.latitude, meta.longitude);
       }
 
       return { 
@@ -168,13 +177,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         } : null,
         meta: meta || null,
         isPromoted: meta?.isPromoted || false,
-        promotionLevel: meta?.promotionLevel || "none"
+        promotionLevel: meta?.promotionLevel || "none",
+        distance,
       };
     }));
 
     let filtered = enriched.filter((item): item is NonNullable<typeof item> => item !== null);
 
-    // Sort results
+    if (city && city !== "all") {
+      filtered = filtered.filter(s => s.meta?.city === city);
+    }
+
     const promoWeights: Record<string, number> = {
       "premium": 3,
       "featured": 2,
@@ -182,46 +195,40 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       "none": 0
     };
 
-    filtered.sort((a, b) => {
-      // 1. Promotion level
-      const weightA = promoWeights[a.promotionLevel || "none"] || 0;
-      const weightB = promoWeights[b.promotionLevel || "none"] || 0;
-      if (weightA !== weightB) return weightB - weightA;
+    if (sortBy === "nearest" && hasUserLocation) {
+      filtered.sort((a, b) => {
+        const dA = a.distance ?? 999999;
+        const dB = b.distance ?? 999999;
+        return dA - dB;
+      });
+    } else {
+      filtered.sort((a, b) => {
+        const weightA = promoWeights[a.promotionLevel || "none"] || 0;
+        const weightB = promoWeights[b.promotionLevel || "none"] || 0;
+        if (weightA !== weightB) return weightB - weightA;
 
-      // 2. City match (if city filter applied, matching city first)
-      if (city && city !== "all") {
-        const aCityMatch = a.meta?.city === city ? 1 : 0;
-        const bCityMatch = b.meta?.city === city ? 1 : 0;
-        if (aCityMatch !== bCityMatch) return bCityMatch - aCityMatch;
-      }
+        if (hasUserLocation) {
+          const dA = a.distance ?? 999999;
+          const dB = b.distance ?? 999999;
+          if (dA !== dB) return dA - dB;
+        }
 
-      // 3. Match score
-      const matchA = a.meta?.matchScore || 0;
-      const matchB = b.meta?.matchScore || 0;
-      if (matchA !== matchB) return matchB - matchA;
+        if (city && city !== "all") {
+          const aCityMatch = a.meta?.city === city ? 1 : 0;
+          const bCityMatch = b.meta?.city === city ? 1 : 0;
+          if (aCityMatch !== bCityMatch) return bCityMatch - aCityMatch;
+        }
 
-      // 4. Rating
-      const ratingA = a.rating || 0;
-      const ratingB = b.rating || 0;
-      if (ratingA !== ratingB) return ratingB - ratingA;
+        const matchA = a.meta?.matchScore || 0;
+        const matchB = b.meta?.matchScore || 0;
+        if (matchA !== matchB) return matchB - matchA;
 
-      return 0;
-    });
+        const ratingA = a.rating || 0;
+        const ratingB = b.rating || 0;
+        if (ratingA !== ratingB) return ratingB - ratingA;
 
-    // If city is specified, we might want to keep it as a filter or just a sort preference.
-    // The requirement says "if city filter applied, matching city first", which suggests 
-    // it might not be a hard filter anymore if we want to show "matching city first".
-    // However, the previous implementation had it as a hard filter.
-    // Let's keep it as a hard filter if that's what's expected, but the sort handles it if it's not.
-    if (city && city !== "all") {
-      // If we want to strictly filter:
-      // filtered = filtered.filter(s => s.meta?.city === city);
-      // But based on "matching city first", maybe we don't filter?
-      // Let's check the BrowseServices.tsx to see if it expects filtering.
-      // BrowseServices.tsx uses this API and expects the results to be what's displayed.
-      // Usually "Filter" means hard filter.
-      // I'll keep the hard filter for now as it was there, but the sort also handles it.
-      filtered = filtered.filter(s => s.meta?.city === city);
+        return 0;
+      });
     }
 
     res.json(filtered);

@@ -80,20 +80,26 @@ platformData.init().then(async () => {
     "11111111-0000-0000-0000-000000000004"
   ];
   
-  for (const id of providers) {
+  const seedCities = ["Lahore", "Karachi", "Islamabad", "Rawalpindi"];
+  for (let i = 0; i < providers.length; i++) {
+    const id = providers[i];
+    const seedCity = seedCities[i];
     try {
       const meta = await platformData.getProviderMeta(id);
       if (!meta) {
         await platformData.updateProviderMeta(id, {
           verificationStatus: "approved",
           registrationFeePaid: true,
-          city: "Austin, TX", // Default for seed
+          city: seedCity,
           matchScore: 85
         });
-      } else if (meta.verificationStatus !== "approved") {
+      } else if (meta.verificationStatus !== "approved" || !meta.city || meta.city === "Austin, TX") {
         await platformData.updateProviderMeta(id, {
           verificationStatus: "approved",
-          registrationFeePaid: true
+          registrationFeePaid: true,
+          city: meta.city && meta.city !== "Austin, TX" ? meta.city : seedCity,
+          latitude: null,
+          longitude: null,
         });
       }
     } catch (e) {

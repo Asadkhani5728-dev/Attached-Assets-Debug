@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Navigation } from "@/components/Navigation";
 import { motion } from "framer-motion";
-import { Search, Star, Shield, SlidersHorizontal, MapPin, TrendingUp } from "lucide-react";
+import { Search, Star, Shield, SlidersHorizontal, MapPin, TrendingUp, Navigation2 } from "lucide-react";
 import { type Service } from "@shared/schema";
 import { useLanguage, formatPKR } from "@/lib/language";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ type EnrichedService = Service & {
   meta: { city: string | null; matchScore: number } | null;
   isPromoted?: boolean;
   promotionLevel?: string;
+  distance?: number | null;
 };
 
 function ServiceCard({ service }: { service: EnrichedService }) {
@@ -44,12 +45,20 @@ function ServiceCard({ service }: { service: EnrichedService }) {
               </Badge>
             )}
           </div>
-          {service.meta?.city && (
-            <div className="absolute bottom-3 right-3 bg-white/90 backdrop-blur-sm border-2 border-[#111827] rounded-lg px-2 py-1 flex items-center gap-1 shadow-skill-sm">
-              <MapPin className="w-3 h-3 text-[#FF6A00]" />
-              <span className="text-[10px] font-bold text-[#111827]">{service.meta.city}</span>
-            </div>
-          )}
+          <div className="absolute bottom-3 right-3 flex flex-col items-end gap-1">
+            {service.distance != null && (
+              <div className="bg-[#3B82F6]/90 backdrop-blur-sm border-2 border-[#111827] rounded-lg px-2 py-1 flex items-center gap-1 shadow-skill-sm">
+                <Navigation2 className="w-3 h-3 text-white" />
+                <span data-testid={`text-distance-${service.id}`} className="text-[10px] font-bold text-white">{service.distance} {t.browse.kmAway}</span>
+              </div>
+            )}
+            {service.meta?.city && (
+              <div className="bg-white/90 backdrop-blur-sm border-2 border-[#111827] rounded-lg px-2 py-1 flex items-center gap-1 shadow-skill-sm">
+                <MapPin className="w-3 h-3 text-[#FF6A00]" />
+                <span className="text-[10px] font-bold text-[#111827]">{service.meta.city}</span>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="p-5 flex-1 flex flex-col">
@@ -115,6 +124,26 @@ export default function BrowseServicesPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [maxPrice, setMaxPrice] = useState(100000);
   const [minRating, setMinRating] = useState(0);
+  const [userLat, setUserLat] = useState<number | null>(null);
+  const [userLng, setUserLng] = useState<number | null>(null);
+  const [locationStatus, setLocationStatus] = useState<"idle" | "loading" | "granted" | "denied">("idle");
+
+  useEffect(() => {
+    if ("geolocation" in navigator) {
+      setLocationStatus("loading");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserLat(pos.coords.latitude);
+          setUserLng(pos.coords.longitude);
+          setLocationStatus("granted");
+        },
+        () => {
+          setLocationStatus("denied");
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      );
+    }
+  }, []);
 
   const CITIES = [
     { id: "all", label: t.browse.anyCity },
@@ -142,13 +171,14 @@ export default function BrowseServicesPage() {
 
   const SORT_OPTIONS = [
     { value: "recommended", label: isUrdu ? "تجویز کردہ" : "Recommended" },
+    { value: "nearest", label: t.browse.nearest, disabled: locationStatus !== "granted" },
     { value: "rating", label: t.browse.highestRated },
     { value: "match", label: isUrdu ? "بہترین میچ" : "Best Match" },
     { value: "price-asc", label: t.browse.priceLowHigh },
     { value: "price-desc", label: t.browse.priceHighLow },
   ];
 
-  const queryKey = ["/api/services", category, search, maxPrice, minRating, city];
+  const queryKey = ["/api/services", category, search, maxPrice, minRating, city, userLat, userLng, sort];
   const { data: services = [], isLoading } = useQuery<EnrichedService[]>({
     queryKey,
     queryFn: async () => {
@@ -158,13 +188,18 @@ export default function BrowseServicesPage() {
       if (city && city !== "all") p.set("city", city);
       if (maxPrice < 100000) p.set("maxPrice", String(maxPrice));
       if (minRating > 0) p.set("minRating", String(minRating));
+      if (userLat != null && userLng != null) {
+        p.set("userLat", String(userLat));
+        p.set("userLng", String(userLng));
+      }
+      if (sort === "nearest") p.set("sortBy", "nearest");
       const res = await fetch(`/api/services?${p.toString()}`);
       return res.json();
     },
   });
 
   const sorted = [...services].sort((a, b) => {
-    if (sort === "recommended") return 0; // Use API sort order
+    if (sort === "recommended" || sort === "nearest") return 0;
     if (sort === "match") return (b.meta?.matchScore || 0) - (a.meta?.matchScore || 0);
     if (sort === "rating") return (b.rating || 0) - (a.rating || 0);
     if (sort === "price-asc") return a.price - b.price;
@@ -271,7 +306,19 @@ export default function BrowseServicesPage() {
             <p className="text-[#6B7280] font-medium">
               {isLoading ? t.browse.loading : `${sorted.length} ${sorted.length !== 1 ? t.browse.servicesFound : t.browse.serviceFound}`}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
+              {locationStatus === "loading" && (
+                <span className="text-xs text-[#6B7280] flex items-center gap-1">
+                  <Navigation2 className="w-3 h-3 animate-pulse" />
+                  {t.browse.locating}
+                </span>
+              )}
+              {locationStatus === "granted" && (
+                <span className="text-xs text-[#10B981] flex items-center gap-1" data-testid="text-location-active">
+                  <Navigation2 className="w-3 h-3" />
+                  GPS
+                </span>
+              )}
               <span className="text-sm text-[#6B7280]">{t.browse.sort}</span>
               <select value={sort} onChange={e => setSort(e.target.value)} data-testid="select-sort"
                 className="px-3 py-2 border-2 border-[#111827] rounded-xl text-sm font-semibold text-[#111827] bg-white focus:outline-none">

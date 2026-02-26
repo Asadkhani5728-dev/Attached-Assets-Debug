@@ -47,6 +47,10 @@ SkillServ uses a distinctive bold, flat design with:
 - **Commission tracking**: Admin view of all cash bookings with mark-paid functionality
 - **Provider promotion**: Basic/Featured/Premium promotion tiers (3/15/30 days), "Sponsored" badge on cards
 - **Search ranking**: Promoted → Match Score → Rating priority order
+- **Nearest person search**: Browser geolocation detects user position, haversine distance computed on server, "Nearest" sort option, distance badges (km) on service cards
+  - Provider coordinates auto-assigned from city (with jitter for realism)
+  - City coordinates for 10 Pakistani cities defined in `server/platform-data.ts`
+  - API params: `userLat`, `userLng`, `sortBy=nearest` on `/api/services`
 
 ## Extended Storage Architecture
 

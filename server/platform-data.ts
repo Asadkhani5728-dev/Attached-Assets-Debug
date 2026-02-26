@@ -1,5 +1,30 @@
 import { supabase } from "./supabase";
 
+export const CITY_COORDINATES: Record<string, { lat: number; lng: number }> = {
+  "Karachi": { lat: 24.8607, lng: 67.0011 },
+  "Lahore": { lat: 31.5204, lng: 74.3587 },
+  "Islamabad": { lat: 33.6844, lng: 73.0479 },
+  "Rawalpindi": { lat: 33.5651, lng: 73.0169 },
+  "Faisalabad": { lat: 31.4504, lng: 73.135 },
+  "Multan": { lat: 30.1575, lng: 71.5249 },
+  "Peshawar": { lat: 34.0151, lng: 71.5249 },
+  "Quetta": { lat: 30.1798, lng: 66.975 },
+  "Sialkot": { lat: 32.4945, lng: 74.5229 },
+  "Gujranwala": { lat: 32.1877, lng: 74.1945 },
+  "Austin, TX": { lat: 30.2672, lng: -97.7431 },
+};
+
+export function haversineDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
+}
+
 export interface ProviderMetadata {
   providerId: string;
   latitude: number | null;
@@ -108,6 +133,14 @@ class PlatformData {
     };
 
     const newData = { ...(existing || defaultValue), ...updates };
+
+    if (newData.city && (!newData.latitude || !newData.longitude)) {
+      const coords = CITY_COORDINATES[newData.city];
+      if (coords) {
+        newData.latitude = coords.lat + (Math.random() - 0.5) * 0.05;
+        newData.longitude = coords.lng + (Math.random() - 0.5) * 0.05;
+      }
+    }
 
     if (this.useFallback) {
       this.providerMetaMap.set(providerId, newData);
